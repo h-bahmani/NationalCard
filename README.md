@@ -1,93 +1,297 @@
 # AiNationalCard
 
+AiNationalCard is an API-based Iranian National ID Card detection and OCR service designed for local and LAN deployment.
 
+The service receives an image, detects the National ID Card, rectifies its perspective, extracts identity fields, validates the results, and returns a structured response suitable for integration with internal applications and services.
 
-## Getting started
+## Features
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+- Iranian National ID Card detection
+- Automatic card localization and perspective correction
+- Automatic field extraction
+- Persian OCR with multiple recognition paths
+- National ID checksum validation
+- Field confidence and review status
+- Fast and deep processing modes
+- Concurrent API request processing
+- Unique tracking ID for each request
+- Health and readiness endpoints
+- Offline-capable runtime after installation
+- LAN deployment support
+- Structured JSON responses
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+## Extracted Fields
 
-## Add your files
+The service currently focuses on the following fields:
 
-* [Create](https://docs.gitlab.com/user/project/repository/web_editor/#create-a-file) or [upload](https://docs.gitlab.com/user/project/repository/web_editor/#upload-a-file) files
-* [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
+- National ID
+- First Name
+- Last Name
+- Father's Name
+- Date of Birth
+- Expiry Date
 
+Fields that cannot be read with sufficient confidence are returned for review instead of being silently guessed.
+
+## Architecture
+
+```text
+Input Image
+    |
+    v
+Card Detection
+    |
+    v
+Card Verification
+    |
+    v
+Perspective Rectification
+    |
+    v
+Field Localization
+    |
+    v
+OCR Engines
+    |
+    v
+Consensus & Validation
+    |
+    v
+Structured API Response
 ```
-cd existing_repo
-git remote add origin http://gitlab.mobinnet.net/mobin-software/ainationalcard.git
-git branch -M main
-git push -uf origin main
+
+The OCR pipeline keeps literal recognition evidence and uses validation and agreement between recognition paths to reduce incorrect automatic acceptance.
+
+National ID checksum validation is used as a validation signal and is not used to invent or repair digits.
+
+## API
+
+Default local address:
+
+```text
+http://127.0.0.1:8510
 ```
 
-## Integrate with your tools
+For LAN deployment, the service can listen on:
 
-* [Set up project integrations](http://gitlab.mobinnet.net/mobin-software/ainationalcard/-/settings/integrations)
+```text
+0.0.0.0:8510
+```
 
-## Collaborate with your team
+### Health Check
 
-* [Invite team members and collaborators](https://docs.gitlab.com/user/project/members/)
-* [Create a new merge request](https://docs.gitlab.com/user/project/merge_requests/creating_merge_requests/)
-* [Automatically close issues from merge requests](https://docs.gitlab.com/user/project/issues/managing_issues/#closing-issues-automatically)
-* [Enable merge request approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/)
-* [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+```http
+GET /health
+```
 
-## Test and Deploy
+Returns service and OCR engine status.
 
-Use the built-in continuous integration in GitLab.
+### Readiness Check
 
-* [Get started with GitLab CI/CD](https://docs.gitlab.com/ci/quick_start/)
-* [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/user/application_security/sast/)
-* [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/topics/autodevops/requirements/)
-* [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/user/clusters/agent/)
-* [Set up protected environments](https://docs.gitlab.com/ci/environments/protected_environments/)
+```http
+GET /ready
+```
 
-***
+Indicates whether the service is ready to accept OCR requests.
 
-# Editing this README
+### Extract National ID Card
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+```http
+POST /v1/extract
+```
 
-## Suggestions for a good README
+The request accepts an image file using `multipart/form-data`.
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+Example with Python:
 
-## Name
-Choose a self-explaining name for your project.
+```python
+import requests
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+url = "http://127.0.0.1:8510/v1/extract"
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
+headers = {
+    "X-API-Key": "YOUR_API_KEY"
+}
 
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
+with open("card.jpg", "rb") as image:
+    response = requests.post(
+        url,
+        headers=headers,
+        files={"file": image},
+        timeout=120,
+    )
 
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
+print(response.json())
+```
 
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
+## Processing Modes
 
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
+### Fast Mode
 
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
+Fast mode is the default processing path and should be used for normal API traffic.
 
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
+```http
+POST /v1/extract?deep=false
+```
 
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
+### Deep Mode
 
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
+Deep mode is intended for explicit recovery attempts when the normal path cannot obtain sufficient evidence.
 
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
+```http
+POST /v1/extract?deep=true
+```
 
-## License
-For open source projects, say how it is licensed.
+Deep mode may require more processing time.
 
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+## Concurrency
+
+AiNationalCard supports concurrent request processing through multiple service workers.
+
+A real integration test with four simultaneous OCR requests successfully completed all four requests with independent tracking IDs and overlapping execution.
+
+The appropriate worker count depends on the CPU and memory available on the target machine.
+
+Example:
+
+```powershell
+$env:CARDREADER_WORKERS="4"
+.\RUN_COMPANY_SERVICE.bat
+```
+
+Higher worker counts increase concurrent capacity but may increase the latency of individual OCR requests.
+
+## Request Tracking
+
+Each request can be associated with a unique tracking identifier.
+
+The tracking ID can be used to correlate API responses with server-side operational logs without storing sensitive card information in normal request logs.
+
+Example response header:
+
+```text
+X-Track-ID: <unique-request-id>
+```
+
+## Review Handling
+
+OCR is not treated as infallible.
+
+When available evidence is insufficient or recognition engines disagree, the response can indicate that manual review is required.
+
+Typical cases include:
+
+- OCR engine disagreement
+- Low-quality field image
+- Missing field reading
+- Invalid National ID checksum
+- Invalid or incomplete date
+- Insufficient recognition confidence
+
+Consumers should use the structured review state instead of assuming every returned OCR string is verified.
+
+## Security
+
+Do not commit secrets or personal identity data to the repository.
+
+The following files and data must remain outside Git:
+
+```text
+.env
+API keys
+real National ID Card images
+OCR result files containing personal data
+runtime logs containing sensitive values
+temporary output files
+```
+
+Use `.env.example` only for documenting required environment variables.
+
+## Repository Structure
+
+```text
+AiNationalCard/
+├── service_api.py
+├── company_api.py
+├── cardreader_module.py
+├── detector.py
+├── card_verifier.py
+├── pipeline.py
+├── local_worker.py
+├── ocr_process.py
+├── ocr_server.py
+├── ocr_ensemble.py
+├── persian_reader.py
+├── names_reader.py
+├── regions.py
+├── validation.py
+├── presentation.py
+├── quality.py
+├── quality_recovery.py
+│
+├── models/
+├── templates/
+├── tests/
+├── tools/
+│
+├── requirements.txt
+├── .env.example
+├── .gitignore
+├── README.md
+└── RUN_COMPANY_SERVICE.bat
+```
+
+Development artifacts, temporary repair scripts, generated reports, test outputs, real card images, virtual environments, and runtime caches should not be committed to the repository.
+
+## Running the Service
+
+From the project directory:
+
+```powershell
+cd "C:\path\to\AiNationalCard"
+```
+
+Start the API:
+
+```powershell
+.\RUN_COMPANY_SERVICE.bat
+```
+
+Or configure the worker count before startup:
+
+```powershell
+$env:CARDREADER_WORKERS="4"
+.\RUN_COMPANY_SERVICE.bat
+```
+
+Open the API documentation:
+
+```text
+http://127.0.0.1:8510/docs
+```
+
+Check service health:
+
+```text
+http://127.0.0.1:8510/health
+```
+
+## Production Notes
+
+Before deployment:
+
+- Keep API credentials outside Git
+- Use an appropriate worker count for the target hardware
+- Restrict network access to trusted systems
+- Configure the required Windows firewall rule for LAN access
+- Run regression tests after OCR-related changes
+- Keep the validated OCR core unchanged unless a specific regression has been reproduced
+- Monitor request latency and service errors under concurrent load
+
+## Project Principle
+
+AiNationalCard follows a conservative identity-processing principle:
+
+> Prefer an explicit review state over silently returning an unsupported identity value.
+
+The service is designed to preserve OCR evidence, validate structured fields, and keep uncertainty visible to downstream systems.

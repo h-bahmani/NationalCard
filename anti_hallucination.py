@@ -153,6 +153,7 @@ def assess_text_field(field_name: str, selected_text: str, engine_evidence: dict
 
     # Even when both engines agree, keep exactly what OCR observed. A dictionary match
     # can be shown as a suggestion but must never silently replace a person's name.
+    # Salam
     if primary_agreement and not ambiguous:
         if correction:
             return {**base, "suggested_text": correction, "decision": "review",

@@ -21,13 +21,28 @@ def _local_needs_cloud(fields,candidate):
             return True
     return False
 
-REGIONS={
- 'smart':{'national_id':(.57,.25,.83,.34),'first_name':(.50,.35,.82,.46),
-          'last_name':(.60,.46,.82,.57),'birth_date':(.57,.60,.82,.69),
-          'father_name':(.60,.70,.82,.79),'expiry_date':(.57,.80,.82,.89)},
- 'old':{'national_id':(.423,.125,.825,.255),'first_name':(.43,.25,.82,.35),
-        'last_name':(.43,.36,.82,.46),'father_name':(.43,.47,.82,.57),
-        'document_number':(.43,.58,.82,.68),'birth_place':(.43,.69,.82,.79)}}
+REGIONS = {
+    'smart': {
+        'national_id': (.57, .25, .83, .34),
+        'first_name': (.50, .35, .82, .46),
+        'last_name': (.60, .46, .82, .57),
+
+        # Corrected smart-card value-row geometry
+        'birth_date': (.54, .555, .83, .635),
+        'father_name': (.56, .65, .83, .725),
+        'expiry_date': (.54, .745, .83, .815),
+    },
+
+    'old': {
+        'national_id': (.423, .125, .825, .255),
+        'first_name': (.43, .25, .82, .35),
+        'last_name': (.43, .36, .82, .46),
+        'father_name': (.43, .47, .82, .57),
+        'document_number': (.43, .58, .82, .68),
+        'birth_place': (.43, .69, .82, .79),
+    }
+}
+
 
 def local_read(image,kind,timeout=180,runner=subprocess.run,regions=None,progress=None):
     if regions is None:

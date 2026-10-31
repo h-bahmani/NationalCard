@@ -282,21 +282,45 @@ def read_prepared(card:PreparedCard,number_box=None,field_boxes=None,
     from company_policy import _threshold
     min_confidence=_threshold(min_confidence)
     selection_threshold=_threshold(selection_threshold)
-    if allow_review_ocr and card.aligned is not None and card.detection.get('detected') and not card.detection.get('multiple_cards'):
-        # API/company mode: low card-confidence should trigger REVIEW, not suppress OCR.
-        # Keep the original decision/detection evidence so company_policy can still
-        # report card_confidence_low and review_required.
-        pass
-    else:
-        card=apply_ocr_gate(card,selection_threshold)
-    if not card.decision['allowed'] or card.aligned is None:
-        payload={'schema_version':'1.0','status':card.decision['status'],
-                'decision':card.decision,'detection':card.detection,
-                'national_id':None,'fields':{},'suggestions':{},'extraction_boxes':{},'number_preview':None,
-                'review_required':True,'authenticity_checked':False}
+    
+    review_ocr_allowed = bool(
+        allow_review_ocr
+        and card.aligned is not None
+        and card.detection.get('detected')
+        and not card.detection.get('intake_rejected')
+    )
+
+    if not review_ocr_allowed:
+        card = apply_ocr_gate(card, selection_threshold)
+
+    if (
+        (not card.decision.get('allowed', False) and not review_ocr_allowed)
+        or card.aligned is None
+    ):
+        payload = {
+            'schema_version': '1.0',
+            'status': card.decision['status'],
+            'decision': card.decision,
+            'detection': card.detection,
+            'national_id': None,
+            'fields': {},
+            'suggestions': {},
+            'extraction_boxes': {},
+            'number_preview': None,
+            'review_required': True,
+            'authenticity_checked': False
+        }
+
         from company_policy import build_company_result
-        payload['company']=build_company_result(payload,min_confidence=min_confidence,selection_threshold=selection_threshold)
+
+        payload['company'] = build_company_result(
+            payload,
+            min_confidence=min_confidence,
+            selection_threshold=selection_threshold
+        )
         return payload
+
+
     kind=card.detection['kind'];box=number_box or card.detection.get('number_box')
     if box:_validate_box(box)
     for field_name,field_box in (field_boxes or {}).items():
@@ -330,7 +354,7 @@ def read_prepared(card:PreparedCard,number_box=None,field_boxes=None,
 class CardReader:
     """Embedding entry point. Bytes in, serializable results out. Offline by default."""
     def analyze(self,image_bytes:bytes,frame:int=0,number_box=None,field_boxes=None,card_box=None,kind='smart',
-                min_confidence=0.90,selection_threshold=0.85,allow_review_ocr=False)->dict[str,Any]:
+                min_confidence=0.90,selection_threshold=0.85,allow_review_ocr=True)->dict[str,Any]:
         from company_policy import _threshold
         _threshold(min_confidence);_threshold(selection_threshold)
         if number_box is not None:_validate_box(number_box)

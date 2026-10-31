@@ -1,0 +1,20 @@
+--- a/cardreader_module.py
++++ b/cardreader_module.py
+@@ -282,7 +282,7 @@
+     from company_policy import _threshold
+     min_confidence=_threshold(min_confidence)
+     selection_threshold=_threshold(selection_threshold)
+-    if allow_review_ocr and card.aligned is not None and card.detection.get('detected') and not card.detection.get('multiple_cards'):
++    if allow_review_ocr and card.aligned is not None and card.detection.get('detected'):
+         # API/company mode: low card-confidence should trigger REVIEW, not suppress OCR.
+         # Keep the original decision/detection evidence so company_policy can still
+         # report card_confidence_low and review_required.
+@@ -330,7 +330,7 @@
+ class CardReader:
+     """Embedding entry point. Bytes in, serializable results out. Offline by default."""
+     def analyze(self,image_bytes:bytes,frame:int=0,number_box=None,field_boxes=None,card_box=None,kind='smart',
+-                min_confidence=0.90,selection_threshold=0.85,allow_review_ocr=False)->dict[str,Any]:
++                min_confidence=0.90,selection_threshold=0.85,allow_review_ocr=True)->dict[str,Any]:
+         from company_policy import _threshold
+         _threshold(min_confidence);_threshold(selection_threshold)
+         if number_box is not None:_validate_box(number_box)

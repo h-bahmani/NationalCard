@@ -151,34 +151,78 @@ def print_report(payload: dict[str, Any], health: dict[str, Any] | None) -> None
     checksum_warning = False
     readable_count = 0
 
-    # for key, label in FIELDS:
-    #     item = fields.get(key)
-    #     candidate = get_candidate(item)
-    #     if candidate is None:
-    #         display = "Not read"
-    #         review_fields.append(label)
-    #     else:
-    #         display = str(transliterate(candidate))
-    #         readable_count += 1
-    #         field_status = str(item.get("status") or "unread").lower() if isinstance(item, dict) else "unread"
-    #         accepted = isinstance(item, dict) and item.get("value") not in (None, "") and field_status in ("accepted", "verified", "valid")
-    #         if not accepted:
-    #             review_fields.append(label)
-    #     print(f"{label:27}: {display}")
-    #     if key == "national_id" and isinstance(item, dict) and item.get("checksum_valid") is False:
-    #         checksum_warning = True
-
     for key, label in FIELDS:
         item = fields.get(key)
         candidate = get_candidate(item)
 
         not_read_reason = None
 
+        # if candidate is None:
+        #     display = "Not read"
+        #     review_fields.append(label)
+
+        #     reasons = payload.get("reasons") or []
         if candidate is None:
             display = "Not read"
             review_fields.append(label)
 
             reasons = payload.get("reasons") or []
+
+            # Card was not detected: this is not an OCR failure.
+            if detected is False:
+                not_read_reason = (
+                    "National ID card was not detected; OCR was not applicable"
+                )
+
+            # Whole OCR worker failed
+            elif "ocr_processing_failed" in reasons:
+                not_read_reason = (
+                    "OCR worker failed before this field could be read"
+                )
+
+            # Card exists: now inspect the actual field-level OCR result
+            elif isinstance(item, dict):
+                confidence = item.get("confidence") or {}
+
+                engines_with_candidate = confidence.get(
+                    "engines_with_candidate",
+                    0,
+                )
+
+                engine_agreement = confidence.get(
+                    "engine_agreement",
+                    0,
+                )
+
+                if engines_with_candidate == 0:
+                    not_read_reason = (
+                        "OCR ran, but all recognition attempts returned empty or invalid text"
+                    )
+
+                elif key in ("birth_date", "expiry_date"):
+                    not_read_reason = (
+                        "OCR returned text, but no valid complete date was confirmed"
+                    )
+
+                elif engine_agreement == 0:
+                    not_read_reason = (
+                        "OCR engines could not agree on a reliable value"
+                    )
+
+                else:
+                    not_read_reason = (
+                        "OCR confidence was too low to accept the value"
+                    )
+
+            else:
+                if "ocr_engines_unavailable" in reasons:
+                    not_read_reason = (
+                        "Required OCR engines are unavailable and no field-level OCR result was returned"
+                    )
+                else:
+                    not_read_reason = (
+                        "No readable OCR result was returned"
+                    )
 
             # 1) Whole OCR worker failed
             if "ocr_processing_failed" in reasons:
@@ -187,10 +231,6 @@ def print_report(payload: dict[str, Any], health: dict[str, Any] | None) -> None
                 )
 
             # 2) OCR engines are not available
-            elif "ocr_engines_unavailable" in reasons:
-                not_read_reason = (
-                    "Required OCR engine is unavailable"
-                )
 
             # 3) We have field-level information
             elif isinstance(item, dict):
@@ -209,7 +249,7 @@ def print_report(payload: dict[str, Any], health: dict[str, Any] | None) -> None
                 # No engine produced anything at all
                 if engines_with_candidate == 0:
                     not_read_reason = (
-                        "Reason: OCR ran, but all recognition attempts returned empty or invalid text"
+                        "OCR ran, but all recognition attempts returned empty or invalid text"
                     )
 
                 # Special explanation for dates
@@ -229,11 +269,16 @@ def print_report(payload: dict[str, Any], health: dict[str, Any] | None) -> None
                     not_read_reason = (
                         "OCR confidence was too low to accept the value"
                     )
-
+            
             else:
-                not_read_reason = (
-                    "No readable OCR result was returned"
-                )
+                if "ocr_engines_unavailable" in reasons:
+                    not_read_reason = (
+                        "Required OCR engines are unavailable and no field-level OCR result was returned"
+                    )
+                else:
+                    not_read_reason = (
+                        "No readable OCR result was returned"
+                    )
 
         else:
             display = str(transliterate(candidate))

@@ -10,7 +10,11 @@ def date_value(raw):
     value=plain(raw).translate(DIGIT_MAP)
     # Card dates have two printed month/day digits. A single OCR digit can be
     # a truncated 15, not an observed 01; never complete it with a zero.
-    match=re.fullmatch(r'(\d{4})\s*[/.-]\s*(\d{2})\s*[/.-]\s*(\d{2})',value)
+    # match=re.fullmatch(r'(\d{4})\s*[/.-]\s*(\d{2})\s*[/.-]\s*(\d{2})',value)
+    match = re.fullmatch(
+        r'(\d{4})\s*[/.-]\s*(\d{1,2})\s*[/.-]\s*(\d{1,2})',
+        value
+    )
     if not match:return None
     y,m,d=map(int,match.groups())
     # Structural Solar Hijri check; no date completion or year guessing.

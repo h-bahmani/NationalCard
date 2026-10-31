@@ -330,6 +330,68 @@ def read_prepared(card:PreparedCard,number_box=None,field_boxes=None,
         roi=card.aligned.crop(tuple(round(v*(w if i%2==0 else h)) for i,v in enumerate(box)))
     else:roi=number_crop(card.aligned,kind)
     resolved={**card.detection.get('field_boxes',{}),**(field_boxes or {})}
+    
+    # expiry_box = resolved.get(
+    #     'expiry_date',
+    #     pipeline.REGIONS[kind]['expiry_date']
+    # )
+
+    # W, H = card.aligned.size
+    # l, t, r, b = expiry_box
+
+    # pixel_box = (
+    #     round(l * W),
+    #     round(t * H),
+    #     round(r * W),
+    #     round(b * H)
+    # )
+    
+    # from pathlib import Path
+    # from PIL import Image
+
+    # debug_dir = Path(__file__).resolve().parent / "ocr_debug"
+    # debug_dir.mkdir(exist_ok=True)
+
+    # # 1. Exact OCR crop
+    # expiry_crop = card.aligned.crop(pixel_box)
+
+    # expiry_crop.resize(
+    #     (expiry_crop.width * 4, expiry_crop.height * 4),
+    #     Image.Resampling.LANCZOS
+    # ).save(debug_dir / "expiry_exact.png")
+
+    # # 2. Larger contextual crop
+    # pad_x = int(W * 0.06)
+    # pad_y = int(H * 0.04)
+
+    # context_box = (
+    #     max(0, pixel_box[0] - pad_x),
+    #     max(0, pixel_box[1] - pad_y),
+    #     min(W, pixel_box[2] + pad_x),
+    #     min(H, pixel_box[3] + pad_y)
+    # )
+
+    # context = card.aligned.crop(context_box)
+
+    # context.resize(
+    #     (context.width * 3, context.height * 3),
+    #     Image.Resampling.LANCZOS
+    # ).save(debug_dir / "expiry_context.png")
+
+
+    # expiry_source = card.detection.get(
+    #     'field_box_sources', {}
+    # ).get('expiry_date', 'template_fallback')
+
+    # print("\n========== EXPIRY OCR COORDINATES ==========")
+    # print("Source:", expiry_source)
+    # print("Normalized:", expiry_box)
+    # print("Pixel coordinates:", pixel_box)
+    # print("Aligned image size:", (W, H))
+    # print("============================================\n")
+
+
+
     resolved.pop('national_id',None)
     result=pipeline.extract(card.aligned,roi,kind,number_box=box,field_boxes=resolved,
                             protected_fields=set(field_boxes or {}),**options)

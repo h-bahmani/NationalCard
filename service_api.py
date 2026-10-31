@@ -93,9 +93,34 @@ async def extract_v1(
             min_confidence=min_confidence,
             selection_threshold=selection_threshold,
         )
-        payload = result.get('company') or {}
-        if include_debug:
-            payload = {**payload, 'debug': result}
+        # payload = result.get('company') or {}
+        # if include_debug:
+        #     payload = {**payload, 'debug': result}
+        # return JSONResponse(payload)
+        company = result.get('company') or {}
+        fields = company.get('fields') or {}
+        document = company.get('document') or {}
+        quality = company.get('image_quality') or {}
+
+        def val(name):
+            row = fields.get(name) or {}
+            return row.get('value') or row.get('display_value') or row.get('suggested_value')
+
+        payload = {
+            "card_detected": "YES" if document.get("detected") else "NO",
+            "card_confidence_percent": (document.get("confidence") or {}).get("percent", 0),
+
+            "national_id": val("national_id"),
+            "first_name": val("first_name"),
+            "last_name": val("last_name"),
+            "father_name": val("father_name"),
+            "birth_date": val("birth_date"),
+            "expiry_date": val("expiry_date"),
+
+            "image_quality_percent": quality.get("percent", 0),
+            "status": "REVIEW REQUIRED" if company.get("review_required") else "VERIFIED"
+        }
+
         return JSONResponse(payload)
     except HTTPException:
         raise

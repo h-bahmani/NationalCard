@@ -96,7 +96,7 @@ def field_regions(image,kind):
         base=REGIONS[kind][name]
         # This recovery targets the two date rows. Preserve the already-tested
         # name/number crop geometry: tighter crops can reduce name-model agreement.
-        if kind!='smart' or name not in ('birth_date','expiry_date'):
+        if kind!='smart' or name not in ('birth_date','father_name','expiry_date'):
             l,t,r,b=base;cy=(t+b)/2;legacy=[]
             for item in boxes:
                 x1,y1,x2,y2=item['box'];yc=(y1+y2)/2

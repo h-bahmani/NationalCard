@@ -28,9 +28,12 @@ REGIONS = {
         'last_name': (.60, .46, .82, .57),
 
         # Corrected smart-card value-row geometry
-        'birth_date': (.54, .555, .83, .635),
-        'father_name': (.56, .65, .83, .725),
-        'expiry_date': (.54, .745, .83, .815),
+        # 'birth_date': (.54, .555, .83, .635),
+        # 'father_name': (.56, .65, .83, .725),
+        # 'expiry_date': (.54, .745, .83, .815),
+        'birth_date': (.54, .61, .83, .69),
+        'father_name': (.56, .71, .83, .79),
+        'expiry_date': (.54, .81, .83, .89),
     },
 
     'old': {

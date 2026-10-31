@@ -22,13 +22,17 @@ _processing_lock = threading.Lock()
 
 
 def _analyze(data, *, deep=False, **options):
-    # Bound model memory usage; a busy caller can retry without blocking health checks.
-    if not _processing_lock.acquire(blocking=False):
-        raise HTTPException(503, 'سرویس مشغول پردازش است؛ دوباره تلاش کنید.', headers={'Retry-After': '2'})
+    # Queue concurrent OCR requests instead of rejecting them with HTTP 503.
+    _processing_lock.acquire()
     try:
         if deep:
             return analyze_deep(data, **options)
-        return reader.analyze(data, allow_review_ocr=True, **options)
+
+        return reader.analyze(
+            data,
+            allow_review_ocr=True,
+            **options
+        )
     finally:
         _processing_lock.release()
 

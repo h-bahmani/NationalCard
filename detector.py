@@ -42,21 +42,33 @@ def feature_grays(rgb):
         yield 'normalized',norm
 
 
-def _detect_card_base(image:Image.Image, *, _ratio=.70, _normalize=False, _recovery=True):
+def _detect_card_base(image:Image.Image, *, _ratio=.70, _normalize=False, _recovery=True, _matching=None):
     array=np.asarray(image.convert('RGB'))
     h,w=array.shape[:2]
     scale=min(1,1600/max(h,w))
     work=cv2.resize(array,None,fx=scale,fy=scale) if scale<1 else array
     feature_image=cv2.normalize(work,None,0,255,cv2.NORM_MINMAX) if _normalize else work
-    sift=cv2.SIFT_create(nfeatures=3600,contrastThreshold=.015,edgeThreshold=12)
+    matching = {} if _matching is None else _matching
+    sift = None
     candidates=[];partial=[];saw_features=False
     for feature_view,gray in feature_grays(feature_image):
-        keys,desc=sift.detectAndCompute(gray,None)
-        if desc is None or len(keys)<10:continue
-        saw_features=True
-        for kind in TYPES:
-            points,refs=_layout_reference(kind)
-            pairs=cv2.BFMatcher(cv2.NORM_L2).knnMatch(refs,desc,k=2)
+        view_id = (_normalize, feature_view)
+        if view_id not in matching:
+            if sift is None:
+                sift = cv2.SIFT_create(nfeatures=3600, contrastThreshold=.015, edgeThreshold=12)
+            keys, desc = sift.detectAndCompute(gray, None)
+            template_matches = []
+            if desc is not None and len(keys) >= 10:
+                for kind in TYPES:
+                    points, refs = _layout_reference(kind)
+                    pairs = cv2.BFMatcher(cv2.NORM_L2).knnMatch(refs, desc, k=2)
+                    template_matches.append((kind, points, pairs))
+            matching[view_id] = keys, template_matches
+        keys, template_matches = matching[view_id]
+        if not template_matches:
+            continue
+        saw_features = True
+        for kind, points, pairs in template_matches:
             good=[m for pair in pairs if len(pair)==2 for m,n in [pair] if m.distance<_ratio*n.distance]
             if len(good)<10: continue
             src=np.float32([points[m.queryIdx] for m in good])
@@ -101,7 +113,7 @@ def _detect_card_base(image:Image.Image, *, _ratio=.70, _normalize=False, _recov
         return {'detected':False,'kind':None,'method':'layout_match'},None,None
     if not candidates:
         if _recovery and _ratio==.70 and not partial:
-            return _detect_card_base(image,_ratio=.77,_normalize=_normalize,_recovery=True)
+            return _detect_card_base(image,_ratio=.77,_normalize=_normalize,_recovery=True,_matching=matching)
         if partial:return max(partial,key=lambda x:x['inliers']),None,None
         if _recovery and not _normalize:return _detect_card_base(image,_normalize=True,_recovery=True)
         return {'detected':False,'kind':None,'method':'layout_match'},None,None

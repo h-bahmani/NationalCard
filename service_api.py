@@ -127,15 +127,3 @@ async def extract_v1(file: UploadFile = File(...)):
         raise
     except Exception as exc:
         raise HTTPException(422, f'پردازش تصویر انجام نشد: {type(exc).__name__}')
-
-
-@app.post('/extract')
-async def extract_legacy(file: UploadFile = File(...)):
-    """Backward-compatible endpoint returning the full result."""
-    try:
-        result, headers = await _extract_upload(file)
-        return JSONResponse(result, headers=headers)
-    except HTTPException:
-        raise
-    except Exception as exc:
-        raise HTTPException(422, f'پردازش تصویر انجام نشد: {type(exc).__name__}')

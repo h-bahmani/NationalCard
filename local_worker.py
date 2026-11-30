@@ -282,6 +282,34 @@ def _surname_crop_consensus(image, pixels, mobile, names_reader, seed):
     return expected if len(votes) == 1 and votes[expected] >= 2 else None
 
 
+def _date_agreement(mobile, legacy, name):
+    from validation import DIGIT_MAP
+
+    literal = [_canonical(text, name) for text, _ in legacy]
+    candidates = {value for value in literal if value}
+    if len(candidates) != 1:
+        return None
+    expected = candidates.pop()
+    if sum(value == expected and score >= .90 for value, (_, score) in zip(literal, legacy)) < 2:
+        return None
+
+    mobile_values = []
+    for raw, score in mobile:
+        value = _canonical(raw, name)
+        compact = raw.strip().translate(DIGIT_MAP)
+        if not value and re.fullmatch(r'[0-9]{8}', compact):
+            value = _canonical(f'{compact[:4]}/{compact[4:6]}/{compact[6:]}', name)
+        mobile_values.append((value, score))
+    if any(value and value != expected for value, _ in mobile_values):
+        return None
+    if sum(value == expected and score >= .90 for value, score in mobile_values) < 2:
+        return None
+    return (
+        [(value or '', score) for value, score in mobile_values],
+        [(value or '', score) for value, (_, score) in zip(literal, legacy)],
+    )
+
+
 def run(path, readers=None, progress=None):
     from concurrent.futures import ThreadPoolExecutor
     from PIL import Image
@@ -315,6 +343,19 @@ def run(path, readers=None, progress=None):
         numeric_recovery = None
         prepared_legacy = prepared_names = None
         fast_text = False
+        fast_date = False
+        date_mobile = date_legacy = None
+        if name in ('birth_date', 'expiry_date') and not optional_errors:
+            mobile = next((r for r in optional_readers if r.name == 'paddleocr_v5_arabic'), None)
+            if mobile is not None and any(r.name == 'bina_rizeh_ppocrv6' for r in optional_readers):
+                date_mobile = _safe_views(mobile, variants[:3])
+                date_legacy = _safe_views(reader, variants[:3])
+                normalized = _date_agreement(date_mobile, date_legacy, name)
+                if normalized:
+                    fast_date = True
+                    for engine_name, observations in zip((mobile.name, 'persian_crnn'), normalized):
+                        engine_readings[engine_name] = [text for text, _ in observations]
+                        engine_scores[engine_name] = [score for _, score in observations]
         if name in TEXT_FIELDS:
             mobile = next((r for r in optional_readers if r.name == 'paddleocr_v5_arabic'), None)
             if mobile is not None:
@@ -348,19 +389,20 @@ def run(path, readers=None, progress=None):
         # High-accuracy engines vote first. Legacy engines are true fallback and are
         # not allowed to disturb a stable Bina + PP-OCR agreement.
         for extra_reader in optional_readers:
-            if fast_text or extra_reader.name in engine_readings:
+            if fast_text or fast_date or extra_reader.name in engine_readings:
                 continue
             if (name == 'national_id' and extra_reader.name == 'bina_rizeh_ppocrv6'
                     and numeric_primary.get('stable') and numeric_primary.get('mean_score', 0) >= .90):
                 continue
-            texts = []
-            scores = []
+            prior = date_mobile if extra_reader.name == 'paddleocr_v5_arabic' else None
+            texts = [text for text, _ in prior] if prior else []
+            scores = [float(score or 0.0) for _, score in prior] if prior else []
             # The medium Bina model uses its native 1536-wide tensor. Keep its
             # views bounded to native/gray/local contrast; running all nine
             # numeric filters on this model exceeded the worker's deadline.
             # The mobile model and legacy fallback retain all numeric views.
             engine_variants = variants[:3] if extra_reader.name == 'bina_rizeh_ppocrv6' else variants
-            for variant in engine_variants:
+            for variant in engine_variants[len(texts):]:
                 try:
                     text, score = extra_reader.read_scored(variant)
                 except Exception:
@@ -387,7 +429,9 @@ def run(path, readers=None, progress=None):
             fallback_needed = fallback_needed or not checksum_valid(normalize(primary_text or ""))
 
         if fallback_needed and 'persian_crnn' not in engine_readings:
-            legacy = prepared_legacy if prepared_legacy is not None else [reader.read_scored(v) for v in variants]
+            legacy = prepared_legacy
+            if legacy is None:
+                legacy = (date_legacy or []) + [reader.read_scored(v) for v in variants[len(date_legacy or []):]]
             engine_readings["persian_crnn"] = [text for text, _ in legacy]
             engine_scores["persian_crnn"] = [score for _, score in legacy]
             if name in TEXT_FIELDS:
@@ -402,7 +446,7 @@ def run(path, readers=None, progress=None):
             ambiguous = True
         # For production display, one missing primary engine means the automatic OCR
         # result remains review-only. This prevents legacy fallback from looking certain.
-        if name != 'national_id' and not fast_text and len(available_primary) < 2:
+        if name != 'national_id' and not (fast_text or fast_date) and len(available_primary) < 2:
             ambiguous = True
 
         gate = None
@@ -447,7 +491,7 @@ def run(path, readers=None, progress=None):
             "engine_disagreement": disagreement,
             "ocr_engine_errors": optional_errors,
             "numeric_recovery": numeric_recovery,
-            "recognition_path": 'three_model_fast_consensus' if fast_text else 'numeric_evidence' if name == 'national_id' else 'full_primary_consensus',
+            "recognition_path": 'date_two_model_consensus' if fast_date else 'three_model_fast_consensus' if fast_text else 'numeric_evidence' if name == 'national_id' else 'full_primary_consensus',
             "note": "Literal engine evidence is preserved. Numeric stability precedes checksum validation. Text uses strong three-model agreement or the full primary path; no automatic spelling or digit repair.",
         }
         return name, field, round(time.monotonic() - field_start, 2)

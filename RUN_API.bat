@@ -1,30 +1,24 @@
 @echo off
-title CardReader Company API
-cd /d "%~dp0"
+setlocal
+title CardReader API
+cd /d "%~dp0" || exit /b 1
+
 set "PYTHON=%LOCALAPPDATA%\CardReaderRuntime\venv\Scripts\python.exe"
-
-echo ============================================
-echo   CardReader Company API
-echo ============================================
-echo.
-echo Project: %CD%
-echo API:     http://127.0.0.1:8510
-echo Health:  http://127.0.0.1:8510/health
-echo.
-
 if not exist "%PYTHON%" (
-    echo ERROR: CardReader Runtime Python not found:
-    echo %PYTHON%
-    echo.
+    echo CardReader Python runtime not found: "%PYTHON%"
     pause
     exit /b 1
 )
 
-echo Starting API...
-echo Do not close this window while using CardReader.
-echo.
-"%PYTHON%" -m uvicorn service_api:app --host 0.0.0.0 --port 8510 --workers 1
+set "PORT=8510"
+set "BIND_HOST=0.0.0.0"
+if not "%~1"=="" (
+    set "PORT=%~1"
+    set "BIND_HOST=127.0.0.1"
+)
 
-echo.
-echo API stopped.
-pause
+echo Swagger: http://127.0.0.1:%PORT%/docs
+"%PYTHON%" -m uvicorn service_api:app --host "%BIND_HOST%" --port "%PORT%" --workers 1
+set "API_EXIT=%ERRORLEVEL%"
+if not "%API_EXIT%"=="0" pause
+exit /b %API_EXIT%

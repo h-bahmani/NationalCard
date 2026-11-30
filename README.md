@@ -133,7 +133,7 @@ idle subprocesses with loaded models. OCR uses the bundled CPU models. The
 application has no fixed OCR admission limit. Available CPU, memory, and
 server concurrency settings determine throughput under load.
 
-For a local preview, run `RUN_SWAGGER.bat` and open
+For a local preview, run `RUN_API.bat 8511` and open
 `http://127.0.0.1:8511/docs`. Swagger shows the total request duration after
 you execute a request.
 

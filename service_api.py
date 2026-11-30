@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 from contextlib import asynccontextmanager
 import sys
+from time import perf_counter
 
 import cv2
 from fastapi import FastAPI, UploadFile, File, HTTPException
@@ -17,6 +18,7 @@ from ocr_process import OCR_CONCURRENCY
 async def lifespan(app):
     cv2.setNumThreads(1)
     app.state.ocr_slots = asyncio.Semaphore(OCR_CONCURRENCY)
+    app.state.active_extractions = 0
     yield
 
 
@@ -36,6 +38,7 @@ def _analyze(data):
 
 async def _extract_upload(file):
     slots = app.state.ocr_slots
+    queued_at = perf_counter()
     try:
         await asyncio.wait_for(slots.acquire(), timeout=OCR_QUEUE_WAIT_SECONDS)
     except TimeoutError:
@@ -43,10 +46,22 @@ async def _extract_upload(file):
             503, 'ظرفیت پردازش کارت تکمیل است. دوباره تلاش کنید.',
             headers={'Retry-After': '3'},
         ) from None
+    queue_wait_ms = round((perf_counter() - queued_at) * 1000)
     try:
-        return await run_in_threadpool(_analyze, await _read_upload(file))
+        data = await _read_upload(file)
+        app.state.active_extractions += 1
+        active_at_start = app.state.active_extractions
+        try:
+            result = await run_in_threadpool(_analyze, data)
+        finally:
+            app.state.active_extractions -= 1
     finally:
         slots.release()
+    return result, {
+        'X-OCR-Active-At-Start': str(active_at_start),
+        'X-OCR-Queue-Wait-Ms': str(queue_wait_ms),
+        'X-OCR-Capacity': str(OCR_CONCURRENCY),
+    }
 
 
 @app.get('/health')
@@ -82,7 +97,7 @@ async def _read_upload(file: UploadFile) -> bytes:
 @app.post('/v1/extract')
 async def extract_v1(file: UploadFile = File(...)):
     try:
-        result = await _extract_upload(file)
+        result, headers = await _extract_upload(file)
         company = result.get('company') or {}
         fields = company.get('fields') or {}
         document = company.get('document') or {}
@@ -107,7 +122,7 @@ async def extract_v1(file: UploadFile = File(...)):
             "status": "REVIEW REQUIRED" if company.get("review_required") else "VERIFIED"
         }
 
-        return JSONResponse(payload)
+        return JSONResponse(payload, headers=headers)
     except HTTPException:
         raise
     except Exception as exc:
@@ -118,8 +133,8 @@ async def extract_v1(file: UploadFile = File(...)):
 async def extract_legacy(file: UploadFile = File(...)):
     """Backward-compatible endpoint returning the full result."""
     try:
-        result = await _extract_upload(file)
-        return JSONResponse(result)
+        result, headers = await _extract_upload(file)
+        return JSONResponse(result, headers=headers)
     except HTTPException:
         raise
     except Exception as exc:

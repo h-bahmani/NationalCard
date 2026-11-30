@@ -137,6 +137,12 @@ OCR capacity is the Uvicorn process count multiplied by `OCR_CONCURRENCY`.
 When an OCR slot is unavailable for 10 seconds, the API returns HTTP 503
 with a `Retry-After` header. The 10 seconds apply to slot acquisition.
 
+For a local preview, run `RUN_SWAGGER.bat` and open
+`http://127.0.0.1:8511/docs`. In two browser tabs, submit two images close
+together. In Swagger's response headers, `X-OCR-Active-At-Start: 2` shows
+that another extraction was in progress when that request started.
+`X-OCR-Queue-Wait-Ms` reports the time spent acquiring an OCR slot.
+
 ## Request Tracking
 
 Each request can be associated with a unique tracking identifier.

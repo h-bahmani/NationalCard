@@ -139,6 +139,14 @@ def print_report(payload: dict[str, Any], health: dict[str, Any] | None) -> None
     fields = payload.get("fields") or {}
     status = str(payload.get("status") or "unknown").lower()
     detected = doc.get("detected")
+    if "document" not in payload and "card_detected" in payload:
+        detected = {"YES": True, "NO": False}.get(payload["card_detected"])
+        doc = {"confidence": {"percent": payload.get("card_confidence_percent")}}
+        fields = {
+            key: {"value": payload[key]}
+            for key, _ in FIELDS
+            if payload.get(key) not in (None, "")
+        }
 
     raw_reasons = payload.get("reasons") or []
     if isinstance(raw_reasons, str):
@@ -260,7 +268,7 @@ def print_report(payload: dict[str, Any], health: dict[str, Any] | None) -> None
                 + ", ".join(dict.fromkeys(review_fields))
             )
 
-        if status == "review" and not notes:
+        if status in ("review", "review required") and not notes:
             notes.append("API requested manual verification")
 
         final_review = (

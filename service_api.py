@@ -105,7 +105,7 @@ async def extract_v1(file: UploadFile = File(...)):
 
         def val(name):
             row = fields.get(name) or {}
-            return row.get('value')
+            return row.get('value') or row.get('display_value') or row.get('suggested_value')
 
         payload = {
             "card_detected": "YES" if document.get("detected") else "NO",
@@ -119,9 +119,6 @@ async def extract_v1(file: UploadFile = File(...)):
             "expiry_date": val("expiry_date"),
 
             "image_quality_percent": quality.get("percent", 0),
-            "fields_requiring_review": [
-                name for name, field in fields.items() if field.get("status") == "review"
-            ],
             "status": "REVIEW REQUIRED" if company.get("review_required") else "VERIFIED"
         }
 

@@ -28,7 +28,7 @@ def decode_ctc(predictions, characters):
 
 
 class StaticCTCReader:
-    def __init__(self, directory, *, device='cpu', min_width=None, logical_mode='persian'):
+    def __init__(self, directory, *, device='cpu', min_width=None, logical_mode='persian', use_onednn=False):
         import yaml
         from paddle.inference import Config,create_predictor
         directory=Path(directory)
@@ -46,9 +46,9 @@ class StaticCTCReader:
             config.disable_gpu()
             config.set_cpu_math_library_num_threads(2)
         config.disable_glog_info()
-        # Verified on this Windows runtime: oneDNN fusion raises an invalid-shape
-        # error on the custom graph. Keep the tested plain CPU execution path.
-        if hasattr(config,'disable_mkldnn'):
+        if use_onednn:
+            config.enable_mkldnn()
+        elif hasattr(config,'disable_mkldnn'):
             config.disable_mkldnn()
         self.predictor=create_predictor(config)
         self.input=self.predictor.get_input_handle(self.predictor.get_input_names()[0])

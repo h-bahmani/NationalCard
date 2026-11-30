@@ -41,12 +41,27 @@ class PaddleV5Reader:
     name = 'paddleocr_v5_arabic'
 
     def __init__(self):
-        from static_ctc import StaticCTCReader
-        self.model=StaticCTCReader(PADDLE_V5_MODEL, logical_mode='bidi')
+        self.use_onednn = True
+        try:
+            self.model = self._load_model(use_onednn=self.use_onednn)
+        except (AttributeError, RuntimeError, ValueError):
+            self.use_onednn = False
+            self.model = self._load_model(use_onednn=self.use_onednn)
 
-    def read_scored(self,image):
-        text,score=self.model.read_scored(image)
-        return normalize_persian(text),score
+    def _load_model(self, *, use_onednn):
+        from static_ctc import StaticCTCReader
+        return StaticCTCReader(PADDLE_V5_MODEL, logical_mode='bidi', use_onednn=use_onednn)
+
+    def read_scored(self, image):
+        try:
+            text, score = self.model.read_scored(image)
+        except (RuntimeError, ValueError):
+            if not self.use_onednn:
+                raise
+            self.model = self._load_model(use_onednn=False)
+            self.use_onednn = False
+            text, score = self.model.read_scored(image)
+        return normalize_persian(text), score
 
 
 def build_optional_readers():

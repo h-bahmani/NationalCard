@@ -7,6 +7,9 @@ import time
 
 
 def serve():
+    import cv2
+
+    cv2.setNumThreads(1)
     readers = None
     for line in sys.stdin:
         request = json.loads(line)

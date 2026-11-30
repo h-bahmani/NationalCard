@@ -108,5 +108,23 @@ class OCRProcess:
                 raise
 
 
-worker = OCRProcess()
-atexit.register(worker.close)
+class OCRPool:
+    def __init__(self, size):
+        self._available = queue.LifoQueue()
+        for _ in range(size):
+            process = OCRProcess()
+            self._available.put(process)
+            atexit.register(process.close)
+
+    def read(self, source, output, timeout, progress=None):
+        process = self._available.get()
+        try:
+            return process.read(source, output, timeout, progress=progress)
+        finally:
+            self._available.put(process)
+
+
+OCR_CONCURRENCY = int(os.getenv('OCR_CONCURRENCY', '2'))
+if OCR_CONCURRENCY < 1:
+    raise ValueError('OCR_CONCURRENCY must be at least 1')
+worker = OCRPool(OCR_CONCURRENCY)

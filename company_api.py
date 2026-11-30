@@ -5,8 +5,7 @@ Thin production wrapper around the original v26 FastAPI app.
 IMPORTANT:
 - Does NOT replace detector/OCR/ROI/validation code.
 - Adds request tracking, timing and privacy-safe JSONL request logs.
-- Concurrency is provided by multiple Uvicorn worker PROCESSES, so the
-  original OCR implementation remains untouched inside each process.
+- OCR concurrency is provided by the shared extraction service.
 """
 from __future__ import annotations
 
@@ -20,7 +19,7 @@ from pathlib import Path
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
-from service_api import app  # the original v26 application
+from service_api import app, OCR_CONCURRENCY
 
 ROOT = Path(__file__).resolve().parent
 LOG_DIR = ROOT / "logs"
@@ -121,6 +120,7 @@ if "/runtime/info" not in _existing_paths:
             "pid": os.getpid(),
             "processUptimeSeconds": round(time.monotonic() - PROCESS_STARTED, 2),
             "trackIdHeader": "X-Track-ID",
-            "concurrencyModel": "multi-process uvicorn workers",
+            "concurrencyModel": "bounded OCR subprocess pool per Uvicorn process",
+            "ocrConcurrency": OCR_CONCURRENCY,
             "ocrCore": "original-v26-unchanged"
         }

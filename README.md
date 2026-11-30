@@ -12,7 +12,6 @@ The service receives an image, detects the National ID Card, rectifies its persp
 - Persian OCR with multiple recognition paths
 - National ID checksum validation
 - Field confidence and review status
-- Fast and deep processing modes
 - Concurrent API request processing
 - Unique tracking ID for each request
 - Health and readiness endpoints
@@ -124,42 +123,19 @@ with open("card.jpg", "rb") as image:
 print(response.json())
 ```
 
-## Processing Modes
-
-### Fast Mode
-
-Fast mode is the default processing path and should be used for normal API traffic.
-
-```http
-POST /v1/extract?deep=false
-```
-
-### Deep Mode
-
-Deep mode is intended for explicit recovery attempts when the normal path cannot obtain sufficient evidence.
-
-```http
-POST /v1/extract?deep=true
-```
-
-Deep mode may require more processing time.
-
 ## Concurrency
 
-AiNationalCard supports concurrent request processing through multiple service workers.
+`POST /v1/extract` accepts one multipart field, `file`. It uses automatic card
+detection and the default OCR acceptance policy.
 
-A real integration test with four simultaneous OCR requests successfully completed all four requests with independent tracking IDs and overlapping execution.
+Each Uvicorn process runs up to two independent OCR subprocesses by default.
+Each subprocess loads its models on first use and reuses them across requests.
+Run one Uvicorn process initially to share admission control across requests.
+Set `OCR_CONCURRENCY` to tune capacity for the target CPU and memory. The total
+OCR capacity is the Uvicorn process count multiplied by `OCR_CONCURRENCY`.
 
-The appropriate worker count depends on the CPU and memory available on the target machine.
-
-Example:
-
-```powershell
-$env:CARDREADER_WORKERS="4"
-.\RUN_COMPANY_SERVICE.bat
-```
-
-Higher worker counts increase concurrent capacity but may increase the latency of individual OCR requests.
+When an OCR slot is unavailable for 10 seconds, the API returns HTTP 503
+with a `Retry-After` header. The 10 seconds apply to slot acquisition.
 
 ## Request Tracking
 
@@ -254,14 +230,14 @@ cd "C:\path\to\AiNationalCard"
 Start the API:
 
 ```powershell
-.\RUN_COMPANY_SERVICE.bat
+.\RUN_API.bat
 ```
 
-Or configure the worker count before startup:
+To change the OCR capacity before startup:
 
 ```powershell
-$env:CARDREADER_WORKERS="4"
-.\RUN_COMPANY_SERVICE.bat
+$env:OCR_CONCURRENCY="2"
+.\RUN_API.bat
 ```
 
 Open the API documentation:

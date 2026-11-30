@@ -1,26 +1,52 @@
 from __future__ import annotations
 
+import asyncio
+from contextlib import asynccontextmanager
+import sys
+
+import cv2
 from fastapi import FastAPI, UploadFile, File, HTTPException
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 from cardreader_module import CardReader
 from ocr_ensemble import engine_status
 from images import MAX_BYTES
-import threading
-import sys
+from ocr_process import OCR_CONCURRENCY
+
+@asynccontextmanager
+async def lifespan(app):
+    cv2.setNumThreads(1)
+    app.state.ocr_slots = asyncio.Semaphore(OCR_CONCURRENCY)
+    yield
+
 
 app = FastAPI(
+    lifespan=lifespan,
     title='CardReader Company Service',
     version='2.0.0',
     description='Iranian national ID card detection + OCR with stable company-facing JSON',
 )
 reader = CardReader()
-_processing_lock = threading.Lock()
+OCR_QUEUE_WAIT_SECONDS = 10
 
 
 def _analyze(data):
-    with _processing_lock:
-        return reader.analyze(data, allow_review_ocr=True)
+    return reader.analyze(data, allow_review_ocr=True)
+
+
+async def _extract_upload(file):
+    slots = app.state.ocr_slots
+    try:
+        await asyncio.wait_for(slots.acquire(), timeout=OCR_QUEUE_WAIT_SECONDS)
+    except TimeoutError:
+        raise HTTPException(
+            503, 'ظرفیت پردازش کارت تکمیل است. دوباره تلاش کنید.',
+            headers={'Retry-After': '3'},
+        ) from None
+    try:
+        return await run_in_threadpool(_analyze, await _read_upload(file))
+    finally:
+        slots.release()
 
 
 @app.get('/health')
@@ -56,7 +82,7 @@ async def _read_upload(file: UploadFile) -> bytes:
 @app.post('/v1/extract')
 async def extract_v1(file: UploadFile = File(...)):
     try:
-        result = await run_in_threadpool(_analyze, await _read_upload(file))
+        result = await _extract_upload(file)
         company = result.get('company') or {}
         fields = company.get('fields') or {}
         document = company.get('document') or {}
@@ -92,7 +118,7 @@ async def extract_v1(file: UploadFile = File(...)):
 async def extract_legacy(file: UploadFile = File(...)):
     """Backward-compatible endpoint returning the full result."""
     try:
-        result = await run_in_threadpool(_analyze, await _read_upload(file))
+        result = await _extract_upload(file)
         return JSONResponse(result)
     except HTTPException:
         raise

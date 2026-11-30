@@ -14,12 +14,12 @@ from images import MAX_BYTES
 @asynccontextmanager
 async def lifespan(app):
     cv2.setNumThreads(1)
-    app.state.active_extractions = 0
     yield
 
 
 app = FastAPI(
     lifespan=lifespan,
+    swagger_ui_parameters={'displayRequestDuration': True},
     title='CardReader Company Service',
     version='2.0.0',
     description='Iranian national ID card detection + OCR with stable company-facing JSON',
@@ -29,17 +29,6 @@ reader = CardReader()
 
 def _analyze(data):
     return reader.analyze(data, allow_review_ocr=True)
-
-
-async def _extract_upload(file):
-    data = await _read_upload(file)
-    app.state.active_extractions += 1
-    active_at_start = app.state.active_extractions
-    try:
-        result = await run_in_threadpool(_analyze, data)
-    finally:
-        app.state.active_extractions -= 1
-    return result, {'X-OCR-Active-At-Start': str(active_at_start)}
 
 
 @app.get('/health')
@@ -75,7 +64,7 @@ async def _read_upload(file: UploadFile) -> bytes:
 @app.post('/v1/extract')
 async def extract_v1(file: UploadFile = File(...)):
     try:
-        result, headers = await _extract_upload(file)
+        result = await run_in_threadpool(_analyze, await _read_upload(file))
         company = result.get('company') or {}
         fields = company.get('fields') or {}
         document = company.get('document') or {}
@@ -100,7 +89,7 @@ async def extract_v1(file: UploadFile = File(...)):
             "status": "REVIEW REQUIRED" if company.get("review_required") else "VERIFIED"
         }
 
-        return JSONResponse(payload, headers=headers)
+        return JSONResponse(payload)
     except HTTPException:
         raise
     except Exception as exc:

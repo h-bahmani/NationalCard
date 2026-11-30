@@ -134,9 +134,8 @@ application has no fixed OCR admission limit. Available CPU, memory, and
 server concurrency settings determine throughput under load.
 
 For a local preview, run `RUN_SWAGGER.bat` and open
-`http://127.0.0.1:8511/docs`. In two browser tabs, submit two images close
-together. In Swagger's response headers, `X-OCR-Active-At-Start: 2` shows
-that another extraction was in progress when that request started.
+`http://127.0.0.1:8511/docs`. Swagger shows the total request duration after
+you execute a request.
 
 ## Request Tracking
 

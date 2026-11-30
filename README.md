@@ -128,14 +128,10 @@ print(response.json())
 `POST /v1/extract` accepts one multipart field, `file`. It uses automatic card
 detection and the default OCR acceptance policy.
 
-Each Uvicorn process runs up to two independent OCR subprocesses by default.
-Each subprocess loads its models on first use and reuses them across requests.
-Run one Uvicorn process initially to share admission control across requests.
-Total OCR capacity is twice the number of Uvicorn processes. The service uses
-its bundled CPU models and requires no project environment configuration.
-
-When all OCR slots are busy, the API immediately returns HTTP 503 with a
-`Retry-After` header.
+Each Uvicorn process starts OCR subprocesses on demand and retains up to two
+idle subprocesses with loaded models. OCR uses the bundled CPU models. The
+application has no fixed OCR admission limit. Available CPU, memory, and
+server concurrency settings determine throughput under load.
 
 For a local preview, run `RUN_SWAGGER.bat` and open
 `http://127.0.0.1:8511/docs`. In two browser tabs, submit two images close

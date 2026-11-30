@@ -19,7 +19,7 @@ from pathlib import Path
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
-from service_api import app, OCR_CONCURRENCY
+from service_api import app
 
 ROOT = Path(__file__).resolve().parent
 LOG_DIR = ROOT / "logs"
@@ -120,7 +120,6 @@ if "/runtime/info" not in _existing_paths:
             "pid": os.getpid(),
             "processUptimeSeconds": round(time.monotonic() - PROCESS_STARTED, 2),
             "trackIdHeader": "X-Track-ID",
-            "concurrencyModel": "bounded OCR subprocess pool per Uvicorn process",
-            "ocrConcurrency": OCR_CONCURRENCY,
+            "concurrencyModel": "on-demand OCR subprocesses per Uvicorn process",
             "ocrCore": "original-v26-unchanged"
         }

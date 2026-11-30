@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import asyncio
 from contextlib import asynccontextmanager
 import sys
 
@@ -11,12 +10,10 @@ from starlette.concurrency import run_in_threadpool
 from cardreader_module import CardReader
 from ocr_ensemble import engine_status
 from images import MAX_BYTES
-from ocr_process import OCR_CONCURRENCY
 
 @asynccontextmanager
 async def lifespan(app):
     cv2.setNumThreads(1)
-    app.state.ocr_slots = asyncio.Semaphore(OCR_CONCURRENCY)
     app.state.active_extractions = 0
     yield
 
@@ -35,27 +32,14 @@ def _analyze(data):
 
 
 async def _extract_upload(file):
-    slots = app.state.ocr_slots
-    if slots.locked():
-        raise HTTPException(
-            503, 'ظرفیت پردازش کارت تکمیل است. دوباره تلاش کنید.',
-            headers={'Retry-After': '3'},
-        )
-    await slots.acquire()
+    data = await _read_upload(file)
+    app.state.active_extractions += 1
+    active_at_start = app.state.active_extractions
     try:
-        data = await _read_upload(file)
-        app.state.active_extractions += 1
-        active_at_start = app.state.active_extractions
-        try:
-            result = await run_in_threadpool(_analyze, data)
-        finally:
-            app.state.active_extractions -= 1
+        result = await run_in_threadpool(_analyze, data)
     finally:
-        slots.release()
-    return result, {
-        'X-OCR-Active-At-Start': str(active_at_start),
-        'X-OCR-Capacity': str(OCR_CONCURRENCY),
-    }
+        app.state.active_extractions -= 1
+    return result, {'X-OCR-Active-At-Start': str(active_at_start)}
 
 
 @app.get('/health')

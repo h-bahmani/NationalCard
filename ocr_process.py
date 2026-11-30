@@ -106,20 +106,31 @@ class OCRProcess:
 
 
 class OCRPool:
-    def __init__(self, size):
-        self._available = queue.LifoQueue()
-        for _ in range(size):
-            process = OCRProcess()
-            self._available.put(process)
-            atexit.register(process.close)
+    def __init__(self, idle_workers=2):
+        self._available = queue.LifoQueue(maxsize=idle_workers)
 
     def read(self, source, output, timeout, progress=None):
-        process = self._available.get()
+        try:
+            process = self._available.get_nowait()
+        except queue.Empty:
+            process = OCRProcess()
+
         try:
             return process.read(source, output, timeout, progress=progress)
         finally:
-            self._available.put(process)
+            try:
+                self._available.put_nowait(process)
+            except queue.Full:
+                process.close()
+
+    def close(self):
+        while True:
+            try:
+                process = self._available.get_nowait()
+            except queue.Empty:
+                return
+            process.close()
 
 
-OCR_CONCURRENCY = 2
-worker = OCRPool(OCR_CONCURRENCY)
+worker = OCRPool()
+atexit.register(worker.close)

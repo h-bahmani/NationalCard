@@ -370,13 +370,15 @@ def _detect_card_single(image:Image.Image, progress=None, search_budget=60.0):
         mirrored, mirrored_aligned, mirrored_roi = _detect_card_mirrored(image)
         if mirrored is not None:
             return mirrored,mirrored_aligned,mirrored_roi
-        # A close-up card turned sideways must reach orientation recovery before
-        # weak scene proposals or sliding windows can consume the search budget.
-        if image.height > image.width and 1.3 <= image.height/image.width <= 1.95:
-            rotated,rotated_aligned,rotated_roi=_detect_card_rotated_local(image,deadline=deadline)
+        geometric = _geometric_card_candidates(image, max_candidates=8)
+        strong_geometry = [proposal for proposal in geometric if proposal[2] >= .90]
+        sideways_closeup = image.height > image.width and 1.3 <= image.height / image.width <= 1.95
+        tried_rotation = sideways_closeup and not strong_geometry
+        if tried_rotation:
+            rotated, rotated_aligned, rotated_roi = _detect_card_rotated_local(image, deadline=deadline)
             if rotated is not None:
-                rotated['rotation_retry']=True
-                return rotated,rotated_aligned,rotated_roi
+                rotated['rotation_retry'] = True
+                return rotated, rotated_aligned, rotated_roi
         stretched,stretched_aligned,stretched_roi=_detect_stretched_closeup(image)
         if stretched is not None:
             return stretched,stretched_aligned,stretched_roi
@@ -402,11 +404,12 @@ def _detect_card_single(image:Image.Image, progress=None, search_budget=60.0):
             try: progress("detect_stage", {"stage": "geometry", "label": "بررسی چند کادر مستطیلی محتمل"})
             except Exception: pass
         geometry_attempts=[]
-        proposals=_color_card_candidates(image,max_candidates=4)+_geometric_card_candidates(image,max_candidates=8)
+        color = _color_card_candidates(image, max_candidates=4)
+        proposals = strong_geometry + color + [proposal for proposal in geometric if proposal[2] < .90]
         aspect=max(image.size)/min(image.size)
         if 1.3<=aspect<=1.95:
             whole_quad=[[0,0],[image.width-1,0],[image.width-1,image.height-1],[0,image.height-1]]
-            proposals.insert(0,(image.resize((800,500),Image.Resampling.LANCZOS),whole_quad,0.0))
+            proposals.insert(len(strong_geometry),(image.resize((800,500),Image.Resampling.LANCZOS),whole_quad,0.0))
         best_candidate=None
         for candidate_index,(suggested,quad,proposal_score) in enumerate(proposals,start=1):
             if time.monotonic() >= deadline:
@@ -475,8 +478,8 @@ def _detect_card_single(image:Image.Image, progress=None, search_budget=60.0):
         if local_retry is not None:
             local_hint=(local_retry,local_aligned,local_roi)
         # A card held sideways can defeat the first layout pass. Try the local templates
-        # on rotated views before invoking any optional remote detector.
-        rotated_result,rotated_aligned,rotated_roi=_detect_card_rotated_local(image,deadline=deadline)
+        # on rotated views if orientation recovery has not already run.
+        rotated_result,rotated_aligned,rotated_roi = (None, None, None) if tried_rotation else _detect_card_rotated_local(image,deadline=deadline)
         if rotated_result is not None:
             rotated_result['multiscale_diagnostic']=local_diag
             rotated_result['rotation_retry']=True

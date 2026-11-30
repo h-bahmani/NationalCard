@@ -7,7 +7,6 @@ agreement across independent engines.  Checksum validation never invents digits.
 from __future__ import annotations
 
 import json
-import os
 import re
 import sys
 import time
@@ -414,7 +413,6 @@ def run(path, readers=None, progress=None):
             from anti_hallucination import assess_text_field
             gate = assess_text_field(
                 name, text, engine_evidence, ambiguous,
-                suggest_corrections=os.environ.get("NAME_CORRECTION_ENABLED", "0").lower() in {"1", "true", "yes", "on"},
             )
             accepted_text = gate.get("accepted_text")
             suggested_text = gate.get("suggested_text")

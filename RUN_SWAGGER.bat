@@ -8,7 +8,6 @@ if not exist "%PYTHON%" (
     pause
     exit /b 1
 )
-set "OCR_CONCURRENCY=2"
 echo Open Swagger in your browser: http://127.0.0.1:8511/docs
 echo Keep this window open while testing Swagger.
 "%PYTHON%" -m uvicorn service_api:app --host 127.0.0.1 --port 8511 --workers 1

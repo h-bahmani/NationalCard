@@ -30,11 +30,8 @@ class OCRProcess:
         self.signature = None
 
     def _signature(self):
-        files = list(ROOT.glob('*.py')) + [ROOT / '.env']
-        stamps = tuple((str(p), p.stat().st_mtime_ns, p.stat().st_size) for p in files if p.is_file())
-        settings = tuple(sorted((k, v) for k, v in os.environ.items()
-                                if k.startswith(('BINA_', 'PADDLE', 'NAME_CORRECTION', 'OCR_'))))
-        return stamps, settings
+        return tuple((p, p.stat().st_mtime_ns, p.stat().st_size)
+                     for p in sorted(ROOT.glob('*.py')))
 
     def _stop(self):
         if self.process is not None:
@@ -124,7 +121,5 @@ class OCRPool:
             self._available.put(process)
 
 
-OCR_CONCURRENCY = int(os.getenv('OCR_CONCURRENCY', '2'))
-if OCR_CONCURRENCY < 1:
-    raise ValueError('OCR_CONCURRENCY must be at least 1')
+OCR_CONCURRENCY = 2
 worker = OCRPool(OCR_CONCURRENCY)

@@ -54,12 +54,6 @@ def assess_image(image,detection,aligned=None):
         return dict(status='accepted',allowed=True,title='کارت ملی تشخیص داده شد',
                     message=('کارت ملی داخل عکس فرد پیدا شد؛ همان ناحیه جدا و بزرگ‌نمایی می‌شود و OCR روی خود کارت اجرا می‌شود.'
                              if outside_faces else 'کارت ملی شناسایی شد و آمادهٔ خواندن است.'),evidence=evidence)
-    if detection.get('yolo_presence'):
-        best=(detection.get('roboflow_diagnostic') or {}).get('best') or {}
-        evidence.update(yolo_card_present=True,yolo_confidence=detection.get('yolo_confidence') or best.get('confidence'),
-                        yolo_model=detection.get('yolo_model') or best.get('model_id'))
-        return dict(status='card_present',allowed=False,title='کارت در تصویر پیدا شد',
-            message='YOLO یک کارت هویتی را پیدا کرد، اما الگوی کارت ملی ایرانی هنوز با اطمینان کافی تأیید نشده است.',evidence=evidence)
     bars=barcode_regions(image);evidence['barcode_regions']=bars
     if bars:
         return dict(status='unsupported',allowed=False,title='تصویر برای استخراج کارت ملی پذیرفته نیست',

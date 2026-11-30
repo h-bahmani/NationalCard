@@ -57,10 +57,10 @@ def local_read(image,kind,timeout=180,runner=subprocess.run,regions=None,progres
             source=Path(directory)/'card.png';output=Path(directory)/'result.json'
             image.save(source)
             Path(str(source)+'.json').write_text(json.dumps({**(regions or REGIONS[kind]),'__kind__':kind}),encoding='utf-8')
-            env={**os.environ,'OMP_NUM_THREADS':'2','MKL_NUM_THREADS':'2','PYTHONIOENCODING':'utf-8'}
             if runner is subprocess.run:
                 from ocr_process import worker
                 return worker.read(source,output,timeout,progress=progress)
+            env={**os.environ,'OMP_NUM_THREADS':'2','MKL_NUM_THREADS':'2','PYTHONIOENCODING':'utf-8'}
             process=runner([sys.executable,str(ROOT/'local_worker.py'),str(source),str(output)],
                            capture_output=True,timeout=timeout,env=env)
             if process.returncode!=0 or not output.exists():

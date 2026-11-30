@@ -66,9 +66,6 @@ def detection_confidence(detection: dict[str, Any]) -> dict[str, Any]:
         geom = 0.42 * _clip(inliers / 18.0) + 0.33 * _clip(ratio / 0.72) + 0.25 * coverage
         if "reference_verify" in method:
             geom = max(geom, 0.55 + 0.40 * ref_score)
-        if "roboflow_proposal" in method:
-            proposal = _clip(d.get("proposal_confidence") or d.get("yolo_confidence") or 0.0)
-            geom = max(geom, 0.55 * geom + 0.45 * proposal)
         if user_selected:
             # Human selected the location; confidence here is about card type, not presence.
             geom = max(geom, 0.70 if d.get("manual_verification") == "verified" else 0.58)
@@ -77,9 +74,6 @@ def detection_confidence(detection: dict[str, Any]) -> dict[str, Any]:
     elif d.get('intake_rejected'):
         score=0.05
         state='not_detected'
-    elif d.get("yolo_presence"):
-        score = 0.35 + 0.45 * _clip(d.get("yolo_confidence") or 0.0)
-        state = "card_present_unverified"
     elif d.get("ocr_candidate") or d.get("reference_probable") or d.get("partial_card"):
         score = max(0.35, 0.35 + 0.40 * ref_score)
         state = "candidate"

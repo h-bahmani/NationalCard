@@ -283,89 +283,6 @@ def _map_rectified_quad_to_source(rectified_quad, source_quad):
     transform=cv2.getPerspectiveTransform(ref,source)
     return cv2.perspectiveTransform(points,transform).reshape(-1,2)
 
-def _remote_proposal_retry(image, progress=None):
-    """Use optional object detectors only to propose crops; layout match must confirm."""
-    try:
-        from roboflow_detector import detect_candidates
-        if progress is None:
-            proposals,diagnostic=detect_candidates(image)
-        else:
-            try:
-                proposals,diagnostic=detect_candidates(image, progress=progress)
-            except TypeError:
-                # Keep compatibility with injected/older proposal functions used by embedders/tests.
-                proposals,diagnostic=detect_candidates(image)
-    except Exception as exc:
-        return None,None,None,{'enabled':True,'error':type(exc).__name__}
-    for proposal in proposals:
-        l,t,r,b=proposal['box']
-        # Small margin preserves card border/corners while still removing person/background clutter.
-        pad_x=.06*(r-l);pad_y=.08*(b-t)
-        L=max(0,int(l-pad_x));T=max(0,int(t-pad_y));R=min(image.width,int(r+pad_x));B=min(image.height,int(b+pad_y))
-        if R-L<40 or B-T<25:continue
-        crop=image.crop((L,T,R,B))
-        # First try the native crop; then upscale only if needed. This keeps old
-        # behavior stable while making small held cards much easier to match.
-        retry,retry_aligned,retry_roi=_detect_card_base(crop)
-        retry_quad_is_global=False
-        if not retry.get('detected'):
-            zoomed,zoomed_aligned,zoomed_roi=_detect_zoomed_crop(image,(L,T,R,B),target_long_side=1900)
-            if zoomed is not None and zoomed.get('detected'):
-                retry,retry_aligned,retry_roi=zoomed,zoomed_aligned,zoomed_roi
-                retry_quad_is_global=True
-        if not retry.get('detected'):
-            # A tight object-detection crop often exposes an outer quadrilateral that was
-            # invisible in a full person/photo scene. Rectify then require layout confirmation.
-            suggested,local_quad=suggest_card_crop(crop)
-            if suggested is not None:
-                retry,retry_aligned,retry_roi=_detect_card_base(suggested)
-                if retry.get('detected'):
-                    refined=_map_rectified_quad_to_source(retry.get('card_quad',[[0,0],[799,0],[799,499],[0,499]]),local_quad)
-                    retry['card_quad']=(refined+np.float32([L,T])).tolist()
-                    retry_quad_is_global=True
-                else:
-                    ref_diag,ref_aligned=verify_reference_layout(suggested,context='proposal')
-                    if ref_diag.get('verified') and ref_aligned is not None:
-                        kind=ref_diag['kind']
-                        local_ref_quad=ref_diag.get('quad') or [[0,0],[799,0],[799,499],[0,499]]
-                        refined=_map_rectified_quad_to_source(local_ref_quad,local_quad)
-                        retry_roi,number_box=number_region(ref_aligned,kind)
-                        retry={'detected':True,'kind':kind,'label':TYPES[kind],
-                               'method':'roboflow_proposal+reference_verify',
-                               'card_quad':(refined+np.float32([L,T])).tolist(),
-                               'reference_verification':ref_diag,'number_box':number_box}
-                        retry_aligned=ref_aligned;retry_quad_is_global=True
-            if not retry.get('detected'):
-                # Even when border extraction fails, the YOLO crop itself can still
-                # carry enough static Iranian-card layout evidence for verification.
-                ref_diag,ref_aligned=verify_reference_layout(crop,context='proposal')
-                if ref_diag.get('verified') and ref_aligned is not None and ref_diag.get('quad'):
-                    kind=ref_diag['kind']
-                    retry_roi,number_box=number_region(ref_aligned,kind)
-                    retry={'detected':True,'kind':kind,'label':TYPES[kind],
-                           'method':'roboflow_proposal+reference_verify',
-                           'card_quad':(np.asarray(ref_diag['quad'],np.float32)+np.float32([L,T])).tolist(),
-                           'reference_verification':ref_diag,'number_box':number_box}
-                    retry_aligned=ref_aligned;retry_quad_is_global=True
-                elif ref_diag.get('probable'):
-                    proposal['reference_probable']=True
-                    proposal['reference_score']=ref_diag.get('score')
-                    proposal['suspected_kind']=ref_diag.get('kind')
-        elif retry.get('card_quad') and not retry_quad_is_global:
-            retry['card_quad']=(np.asarray(retry['card_quad'],np.float32)+np.float32([L,T])).tolist()
-            retry_quad_is_global=True
-        if retry.get('detected'):
-            if not str(retry.get('method') or '').startswith('roboflow_proposal+reference'):
-                retry['method']='roboflow_proposal+layout_match'
-            retry['proposal_detector']=proposal.get('model_id')
-            retry['proposal_confidence']=round(float(proposal.get('confidence',0)),4)
-            retry['proposal_box']=[round(float(v),1) for v in proposal['box']]
-            retry['roboflow_diagnostic']=diagnostic
-            return retry,retry_aligned,retry_roi,diagnostic
-    return None,None,None,diagnostic
-
-
-
 def _map_quad_from_rotated(quad, original, angle):
     """Map a quad from PIL's rotated view back into original-image coordinates."""
     points=np.asarray(quad,dtype=np.float32).copy()
@@ -381,7 +298,7 @@ def _map_quad_from_rotated(quad, original, angle):
 
 
 def _detect_card_rotated_local(image, deadline=None):
-    """Try local template matching on rotated views; never calls cloud/YOLO."""
+    """Try local template matching on rotated views."""
     for angle in (90,270,180):
         if deadline is not None and time.monotonic() >= deadline:
             break
@@ -585,30 +502,8 @@ def _detect_card_single(image:Image.Image, progress=None, search_budget=60.0):
             return result,candidate,roi
         if result.get('search_limited'):
             return result,None,None
-        # Learned object detection is optional proposal generation only. It is especially
-        # useful for held-card photos, but local recognition works without an API key.
         if progress:
-            try: progress("detect_stage", {"stage": "yolo", "label": "YOLO در حال جست‌وجوی کارت در تصویر"})
-            except Exception: pass
-        remote,remote_aligned,remote_roi,remote_diag=_remote_proposal_retry(image, progress=progress)
-        if remote is not None:
-            remote['multiscale_diagnostic']=local_diag
-            remote['yolo_presence']=True
-            if progress:
-                try: progress("detect_done", {"detected": True, "method": remote.get("method"), "model_id": remote.get("proposal_detector")})
-                except Exception: pass
-            return remote,remote_aligned,remote_roi
-        if remote_diag and remote_diag.get('enabled'):
-            result['roboflow_diagnostic']=remote_diag
-            best=remote_diag.get('best')
-            if best:
-                result['yolo_presence']=True
-                result['yolo_box']=best.get('box')
-                result['yolo_confidence']=round(float(best.get('confidence',0)),4)
-                result['yolo_model']=best.get('model_id')
-                result['yolo_class']=best.get('class')
-        if progress:
-            try: progress("detect_done", {"detected": False, "yolo_presence": bool(result.get("yolo_presence")), "model_id": result.get("yolo_model")})
+            try: progress("detect_done", {"detected": False})
             except Exception: pass
         return result,aligned,roi
     if progress:
@@ -829,7 +724,4 @@ def draw_presence(image,result):
     a=np.array(image.convert('RGB'))
     if result.get('detected') and result.get('card_quad'):
         cv2.polylines(a,[np.int32(result['card_quad'])],True,(8,139,91),max(2,a.shape[1]//280))
-    elif result.get('yolo_box'):
-        l,t,r,b=[int(round(v)) for v in result['yolo_box']]
-        cv2.rectangle(a,(l,t),(r,b),(214,145,35),max(2,a.shape[1]//280))
     return Image.fromarray(a)

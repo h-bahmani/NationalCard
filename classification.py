@@ -31,7 +31,7 @@ def card_classification(detection, decision):
     person_scene=bool((decision.get('evidence') or {}).get('large_face_count'))
     # A rectangle, a handful of feature matches, or an expired search budget is
     # not evidence that this is an identity card (e.g. a router/SIM package).
-    needs_review=(detection.get('yolo_presence') or probable_layout or detection.get('partial_card') or
+    needs_review=(probable_layout or detection.get('partial_card') or
                   detection.get('user_selected') or person_scene)
     if needs_review and decision.get('status')!='unsupported':
         return {

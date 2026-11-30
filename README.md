@@ -131,8 +131,8 @@ detection and the default OCR acceptance policy.
 Each Uvicorn process runs up to two independent OCR subprocesses by default.
 Each subprocess loads its models on first use and reuses them across requests.
 Run one Uvicorn process initially to share admission control across requests.
-Set `OCR_CONCURRENCY` to tune capacity for the target CPU and memory. The total
-OCR capacity is the Uvicorn process count multiplied by `OCR_CONCURRENCY`.
+Total OCR capacity is twice the number of Uvicorn processes. The service uses
+its bundled CPU models and requires no project environment configuration.
 
 When an OCR slot is unavailable for 10 seconds, the API returns HTTP 503
 with a `Retry-After` header. The 10 seconds apply to slot acquisition.
@@ -187,8 +187,6 @@ runtime logs containing sensitive values
 temporary output files
 ```
 
-Use `.env.example` only for documenting required environment variables.
-
 ## Repository Structure
 
 ```text
@@ -217,7 +215,6 @@ AiNationalCard/
 ├── tools/
 │
 ├── requirements.txt
-├── .env.example
 ├── .gitignore
 ├── README.md
 └── RUN_COMPANY_SERVICE.bat
@@ -236,13 +233,6 @@ cd "C:\path\to\AiNationalCard"
 Start the API:
 
 ```powershell
-.\RUN_API.bat
-```
-
-To change the OCR capacity before startup:
-
-```powershell
-$env:OCR_CONCURRENCY="2"
 .\RUN_API.bat
 ```
 

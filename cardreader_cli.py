@@ -5,8 +5,6 @@ from __future__ import annotations
 import configparser
 import getpass
 import json
-import os
-import re
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -40,45 +38,6 @@ FIELDS = [
     ("birth_date", "Date of birth"),
     ("expiry_date", "Expiry date"),
 ]
-COMMON_NAMES = {
-    "محمدحسن": "Mohammad Hasan", "محمد حسن": "Mohammad Hasan",
-    "محمدرضا": "Mohammad Reza", "محمد رضا": "Mohammad Reza",
-    "محمد": "Mohammad", "حسن": "Hasan", "علی": "Ali",
-    "آروین فر": "Arvin Far", "آروین": "Arvin", "فر": "Far",
-    "میر علی اصغر": "Mir Ali Asghar", "میرعلی اصغر": "Mir Ali Asghar",
-    "سیدکاظم": "Seyyed Kazem", "سید کاظم": "Seyyed Kazem",
-    "مرتضوی اسکوئی": "Mortazavi Oskouei", "مرتضوی": "Mortazavi",
-    "اسکوئی": "Oskouei", "مریم": "Maryam", "زهرا": "Zahra",
-    "فاطمه": "Fatemeh", "حسین": "Hossein", "رضا": "Reza",
-    "اکبر": "Akbar", "اصغر": "Asghar", "احمد": "Ahmad",
-    "ابراهیم": "Ebrahim", "جعفر": "Jafar", "مجید": "Majid",
-    "مهدی": "Mehdi", "امیر": "Amir", "امیرحسین": "Amir Hossein",
-    "فاطمه زهرا": "Fatemeh Zahra",
-}
-
-CHAR_MAP = {
-    "ا": "a", "آ": "a", "ب": "b", "پ": "p", "ت": "t", "ث": "s",
-    "ج": "j", "چ": "ch", "ح": "h", "خ": "kh", "د": "d", "ذ": "z",
-    "ر": "r", "ز": "z", "ژ": "zh", "س": "s", "ش": "sh", "ص": "s",
-    "ض": "z", "ط": "t", "ظ": "z", "ع": "", "غ": "gh", "ف": "f",
-    "ق": "gh", "ک": "k", "گ": "g", "ل": "l", "م": "m", "ن": "n",
-    "و": "v", "ه": "h", "ی": "y", "ئ": "y", "ء": "", "ؤ": "v",
-    " ": " ", "-": "-", "_": "_",
-    "۰": "0", "۱": "1", "۲": "2", "۳": "3", "۴": "4",
-    "۵": "5", "۶": "6", "۷": "7", "۸": "8", "۹": "9",
-}
-
-def transliterate(value: Any) -> Any:
-    """Presentation-only transliteration. Does not alter API JSON saved to disk."""
-    if not isinstance(value, str) or not value:
-        return value
-    normalized = value.strip().replace("\u200c", " ").replace("ي", "ی").replace("ك", "ک")
-    normalized = re.sub(r"\s+", " ", normalized)
-    if normalized in COMMON_NAMES:
-        return COMMON_NAMES[normalized]
-    result = "".join(CHAR_MAP.get(ch, ch if ch.isascii() else "") for ch in normalized)
-    return re.sub(r"\s+", " ", result).strip().title() or value
-
 def read_config() -> tuple[str, str]:
     config = configparser.ConfigParser()
     if CONFIG_FILE.exists():
@@ -87,14 +46,8 @@ def read_config() -> tuple[str, str]:
         except configparser.Error as exc:
             print(f"WARNING: Could not read {CONFIG_FILE.name}: {exc}")
 
-    api_url = os.getenv("CARDREADER_API_URL", "").strip()
-    api_key = os.getenv("CARDREADER_API_KEY", "").strip()
-    if not api_url and config.has_option("api", "base_url"):
-        api_url = config.get("api", "base_url").strip()
-    if not api_key and config.has_option("api", "api_key"):
-        api_key = config.get("api", "api_key").strip()
-
-    api_url = api_url or DEFAULT_API_URL
+    api_url = config.get("api", "base_url", fallback=DEFAULT_API_URL).strip() or DEFAULT_API_URL
+    api_key = config.get("api", "api_key", fallback="").strip()
     api_key = api_key.strip('"').strip("'")
     if api_key.upper().startswith("REPLACE_") or api_key.upper() in ("YOUR_API_KEY", "PASTE_API_KEY_HERE"):
         api_key = ""

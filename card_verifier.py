@@ -1,7 +1,7 @@
 """Reference-assisted Iranian national-card verifier.
 
 This verifier is intentionally used only after a card-sized region has been proposed
-(by the user, geometry, or YOLO).  It is more tolerant of blur than the strict SIFT
+(by the user or geometric detection).  It is more tolerant of blur than the strict SIFT
 layout matcher because it matches against masked reference card images and then
 checks the warped static appearance.  It never authenticates a document.
 """
@@ -142,7 +142,7 @@ def verify_reference_layout(image: Image.Image, *, context: str = "proposal"):
                    appearance=round(float(appearance), 4), score=round(float(score), 4),
                    quad=(quad / max(scale, 1e-6)).tolist() if valid_geometry else None,
                    valid_geometry=valid_geometry, _aligned=aligned)
-        # On a tight user/YOLO crop, extreme blur can make homography unstable even
+        # On a tight proposal crop, extreme blur can make homography unstable even
         # though the low-frequency static card design is still obvious.  Only use this
         # fallback when the crop itself has a card-like landscape ratio; never on a
         # full person/photo scene.  The crop is resized, not generatively restored.

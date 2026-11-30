@@ -365,12 +365,30 @@ def _detect_card_single(image:Image.Image, progress=None, search_budget=60.0):
     if progress:
         try: progress("detect_stage", {"stage": "local", "label": "تطبیق مستقیم کارت ملی"})
         except Exception: pass
+    geometric = None
+    if image.height > image.width:
+        geometric = _geometric_card_candidates(image, max_candidates=8)
+        if geometric:
+            candidate, quad, score = geometric[0]
+            coverage = cv2.contourArea(np.asarray(quad, dtype=np.float32)) / (image.width * image.height)
+            if score >= .90 and .12 <= coverage <= .75:
+                finding, aligned, roi = _detect_card_base(candidate, _recovery=False)
+                if finding.get('detected') and finding.get('inliers', 0) >= 25:
+                    finding['card_quad'] = _map_rectified_quad_to_source(finding['card_quad'], quad).tolist()
+                    finding['method'] = 'geometric_rectify+layout_match'
+                    finding['geometric_fallback'] = True
+                    finding['geometric_candidate_index'] = 1
+                    if progress:
+                        try: progress("detect_done", {"detected": True, "method": finding['method']})
+                        except Exception: pass
+                    return finding, aligned, roi
     result,aligned,roi=_detect_card_base(image)
     if not result.get('detected'):
         mirrored, mirrored_aligned, mirrored_roi = _detect_card_mirrored(image)
         if mirrored is not None:
             return mirrored,mirrored_aligned,mirrored_roi
-        geometric = _geometric_card_candidates(image, max_candidates=8)
+        if geometric is None:
+            geometric = _geometric_card_candidates(image, max_candidates=8)
         strong_geometry = [proposal for proposal in geometric if proposal[2] >= .90]
         sideways_closeup = image.height > image.width and 1.3 <= image.height / image.width <= 1.95
         tried_rotation = sideways_closeup and not strong_geometry

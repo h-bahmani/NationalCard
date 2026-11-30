@@ -117,7 +117,17 @@ def field_regions(image,kind):
         pad=max(.01,(y2-y1)*.22)
         # Keep horizontal safety margins but not the old vertical template union:
         # that union can include a neighboring name and clip the actual date.
+        right = min(.865, max(base[2], x2 + .012))
+        if name == 'expiry_date':
+            center = (y1 + y2) / 2
+            row_boxes = [item['box'] for item in boxes
+                         if abs((item['box'][1] + item['box'][3]) / 2 - center) < .025]
+            values = [box[2] for box in row_boxes
+                      if box[0] >= .39 and .60 <= box[2] <= .815 and box[2] - box[0] >= .10]
+            labels = [box[0] for box in row_boxes if box[0] >= .815]
+            if values and labels and min(labels) - max(values) >= .025:
+                right = min(right, max(values) + .012)
         regions[name]=(max(.33,min(base[0],x1-.012)),max(0,y1-pad),
-                       min(.865,max(base[2],x2+.012)),min(1,y2+pad))
+                       right,min(1,y2+pad))
         sources[name]='text_detector_ordered'
     return regions,sources,boxes

@@ -249,7 +249,21 @@ def _safe_views(reader, views):
     return observations
 
 
+class LockedReader:
+    def __init__(self, reader):
+        from threading import Lock
+
+        self.reader = reader
+        self.name = getattr(reader, 'name', None)
+        self.lock = Lock()
+
+    def read_scored(self, image):
+        with self.lock:
+            return self.reader.read_scored(image)
+
+
 def run(path, readers=None, progress=None):
+    from concurrent.futures import ThreadPoolExecutor
     from PIL import Image
     from persian_reader import PersianReader
     from names_reader import NamesReader
@@ -264,9 +278,12 @@ def run(path, readers=None, progress=None):
     image = Image.open(path).convert("RGB")
     spec = json.loads(Path(path + ".json").read_text(encoding="utf-8"))
     spec.pop("__kind__", "smart")
-    fields = {}
+    reader = LockedReader(reader)
+    names_reader = LockedReader(names_reader)
+    optional_readers = [LockedReader(engine) for engine in optional_readers]
 
-    for name, box in spec.items():
+    def read_field(item):
+        name, box = item
         field_start = time.monotonic()
         w, h = image.size
         pixels = tuple(round(v * (w if i % 2 == 0 else h)) for i, v in enumerate(box))
@@ -387,7 +404,7 @@ def run(path, readers=None, progress=None):
         flat_readings = [value for rows in engine_readings.values() for value in rows]
         disagreement = len(votes) > 1
 
-        fields[name] = {
+        field = {
             "text": text,
             "raw_selected_text": text,
             "accepted_text": accepted_text,
@@ -407,14 +424,21 @@ def run(path, readers=None, progress=None):
             "recognition_path": 'three_model_fast_consensus' if fast_text else 'numeric_evidence' if name == 'national_id' else 'full_primary_consensus',
             "note": "Literal engine evidence is preserved. Numeric stability precedes checksum validation. Text uses strong three-model agreement or the full primary path; no automatic spelling or digit repair.",
         }
-        if progress:
-            payload = {'field': name, 'seconds': round(time.monotonic() - field_start, 2)}
-            if name == 'national_id' and _canonical(text, name):
-                from company_policy import field_confidence
-                confidence = field_confidence(name, fields[name], {'candidate': _canonical(text, name)})
-                payload['preview'] = {'value': _canonical(text, name), 'confidence_percent': confidence['percent'],
-                                      'provisional': True}
-            progress(payload)
+        return name, field, round(time.monotonic() - field_start, 2)
+
+    fields = {}
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        for name, field, seconds in executor.map(read_field, spec.items()):
+            fields[name] = field
+            if progress:
+                payload = {'field': name, 'seconds': seconds}
+                candidate = _canonical(field['text'], name) if name == 'national_id' else None
+                if candidate:
+                    from company_policy import field_confidence
+                    confidence = field_confidence(name, field, {'candidate': candidate})
+                    payload['preview'] = {'value': candidate, 'confidence_percent': confidence['percent'],
+                                          'provisional': True}
+                progress(payload)
     return fields
 
 

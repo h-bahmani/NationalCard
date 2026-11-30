@@ -262,6 +262,27 @@ class LockedReader:
             return self.reader.read_scored(image)
 
 
+def _surname_crop_consensus(image, pixels, mobile, names_reader, seed):
+    if not seed.get('stable') or not seed.get('value'):
+        return None
+    left, top, right, bottom = pixels
+    step = max(1, round(image.height * .008))
+    votes = Counter()
+    for dy, pad in ((0, step), (0, -step), (-step, step), (step, step)):
+        box = (max(0, left - pad), max(0, top + dy),
+               min(image.width, right + pad), min(image.height, bottom + dy))
+        if box[0] >= box[2] or box[1] >= box[3]:
+            continue
+        crop = image.crop(box)
+        primary, _ = _safe_views(mobile, [crop])[0]
+        secondary, _ = _safe_views(names_reader, [crop])[0]
+        candidate = _canonical(primary, 'last_name')
+        if candidate and candidate == _canonical(secondary, 'last_name'):
+            votes[candidate] += 1
+    expected = seed['value']
+    return expected if len(votes) == 1 and votes[expected] >= 2 else None
+
+
 def run(path, readers=None, progress=None):
     from concurrent.futures import ThreadPoolExecutor
     from PIL import Image
@@ -404,7 +425,14 @@ def run(path, readers=None, progress=None):
         flat_readings = [value for rows in engine_readings.values() for value in rows]
         disagreement = len(votes) > 1
 
+        crop_consensus = None
+        if name == 'last_name' and decision != 'accepted' and mobile is not None and len(votes) > 1:
+            crop_consensus = _surname_crop_consensus(
+                image, pixels, mobile, names_reader, engine_evidence.get('paddle_names', {}),
+            )
+
         field = {
+            "crop_consensus": crop_consensus,
             "text": text,
             "raw_selected_text": text,
             "accepted_text": accepted_text,

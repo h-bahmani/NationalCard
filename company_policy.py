@@ -242,7 +242,7 @@ def build_company_result(result: dict[str, Any], *, min_confidence=DEFAULT_FIELD
 
         exported = exported_fields.get(name) or {}
         shown = field_display(name, raw_field) if raw_field else {"value": "—", "status": "unread"}
-        display_value = shown.get("value")
+        display_value = raw_field.get("crop_consensus") or shown.get("value")
         if display_value == "—":
             display_value = None
         conf = field_confidence(name, raw_field, result)

@@ -118,7 +118,7 @@ def field_regions(image,kind):
         # Keep horizontal safety margins but not the old vertical template union:
         # that union can include a neighboring name and clip the actual date.
         right = min(.865, max(base[2], x2 + .012))
-        if name == 'expiry_date':
+        if name in ('birth_date', 'expiry_date'):
             center = (y1 + y2) / 2
             row_boxes = [item['box'] for item in boxes
                          if abs((item['box'][1] + item['box'][3]) / 2 - center) < .025]

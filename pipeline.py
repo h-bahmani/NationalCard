@@ -47,7 +47,7 @@ REGIONS = {
 }
 
 
-def local_read(image,kind,timeout=180,runner=subprocess.run,regions=None,progress=None):
+def local_read(image,kind,timeout=180,runner=subprocess.run,regions=None,progress=None,adaptive_ocr=False):
     if regions is None:
         from regions import number_region
         _,box=number_region(image,kind)
@@ -55,8 +55,8 @@ def local_read(image,kind,timeout=180,runner=subprocess.run,regions=None,progres
     try:
         with tempfile.TemporaryDirectory(prefix='national_ocr_') as directory:
             source=Path(directory)/'card.png';output=Path(directory)/'result.json'
-            image.save(source)
-            Path(str(source)+'.json').write_text(json.dumps({**(regions or REGIONS[kind]),'__kind__':kind}),encoding='utf-8')
+            image.save(source, compress_level=0)
+            Path(str(source)+'.json').write_text(json.dumps({**(regions or REGIONS[kind]),'__kind__':kind,'__adaptive_ocr__':adaptive_ocr}),encoding='utf-8')
             if runner is subprocess.run:
                 from ocr_process import worker
                 return worker.read(source,output,timeout,progress=progress)
@@ -73,11 +73,13 @@ def local_read(image,kind,timeout=180,runner=subprocess.run,regions=None,progres
         return {'ok':False,'error':'worker_failed','message':'خواندن محلی کامل نشد؛ دسترسی پوشهٔ موقت و نصب مدل محلی را بررسی کنید.'}
 
 def extract(aligned,roi,kind,key='',cloud=False,details=True,circuit=None,force=False,cache=None,
-            local=local_read,remote=controlled_call,stats=None,cloud_fields=False,number_box=None,field_boxes=None,protected_fields=None,progress=None,cloud_if_needed=False):
+            local=local_read,remote=controlled_call,stats=None,cloud_fields=False,number_box=None,field_boxes=None,protected_fields=None,progress=None,cloud_if_needed=False,adaptive_ocr=False):
     start=time.monotonic();circuit={} if circuit is None else circuit
     protected=set(field_boxes or {}) if protected_fields is None else set(protected_fields)
     def run_local():
         options = {'progress': progress} if local is local_read and progress else {}
+        if local is local_read and adaptive_ocr:
+            options['adaptive_ocr'] = True
         if number_box is None and not field_boxes:return local(aligned,kind,**options)
         regions={**REGIONS[kind],**(field_boxes or {})}
         if number_box is not None:regions['national_id']=number_box

@@ -547,6 +547,30 @@ def _detect_card_single(image:Image.Image, progress=None, search_budget=60.0):
     return refined,new_aligned,new_roi
 
 
+def _same_smart_card_copy(image, first, second):
+    """Recognize near-identical scans, including their portrait and value rows."""
+    gray = np.asarray(image.convert('L'))
+    target = np.float32([[0, 0], [399, 0], [399, 249], [0, 249]])
+    copies = [
+        cv2.warpPerspective(gray, cv2.getPerspectiveTransform(quad, target), (400, 250))
+        for quad in (first, second)
+    ]
+    a, b = copies
+    regions = [(35, 75, 150, 170)]
+    regions.extend((185, top, 331, top + 23) for top in range(70, 196, 25))
+    regions.extend((left, 65, right, 88) for left, right in
+                   ((226, 247), (247, 268), (268, 291), (291, 316)))
+    for left, top, right, bottom in regions:
+        template = a[top:bottom, left:right]
+        search = b[top-5:bottom+5, left-5:right+5]
+        if template.std() < 5 or search.std() < 5:
+            return False
+        score = cv2.minMaxLoc(cv2.matchTemplate(search, template, cv2.TM_CCOEFF_NORMED))[1]
+        if score < .96:
+            return False
+    return True
+
+
 def mark_multiple_cards(image, detection):
     """Look for a second independently matched card outside the first polygon."""
     if not detection.get('detected') or not detection.get('card_quad'):
@@ -571,6 +595,8 @@ def mark_multiple_cards(image, detection):
     second = np.asarray(other['card_quad'], dtype=np.float32)
     intersection, _ = cv2.intersectConvexConvex(quad, second)
     if intersection / max(1.0, min(area, abs(cv2.contourArea(second)))) > .20:
+        return detection
+    if detection.get('kind') == other.get('kind') == 'smart' and _same_smart_card_copy(image, quad, second):
         return detection
     detection['multiple_cards'] = True
     detection['card_candidates'] = [

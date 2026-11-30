@@ -285,6 +285,7 @@ def read_prepared(card:PreparedCard,number_box=None,field_boxes=None,
         and card.aligned is not None
         and card.detection.get('detected')
         and not card.detection.get('intake_rejected')
+        and not card.detection.get('multiple_cards')
     )
 
     if not review_ocr_allowed:
@@ -328,7 +329,14 @@ def read_prepared(card:PreparedCard,number_box=None,field_boxes=None,
     else:roi=number_crop(card.aligned,kind)
     resolved={**card.detection.get('field_boxes',{}),**(field_boxes or {})}
     resolved.pop('national_id',None)
+    detection = card.detection
+    adaptive_ocr = (
+        kind == 'smart' and detection.get('detected')
+        and not detection.get('multiple_cards') and not detection.get('user_selected')
+        and not field_boxes
+    )
     result=pipeline.extract(card.aligned,roi,kind,number_box=box,field_boxes=resolved,
+                            adaptive_ocr=adaptive_ocr,
                             protected_fields=set(field_boxes or {}),**options)
     shown=number_display(result);export=export_result(result,kind)
     clear=shown['status'] in ('cloud','candidate')

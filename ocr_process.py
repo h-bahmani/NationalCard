@@ -104,9 +104,22 @@ class OCRProcess:
                 self._stop()
                 raise
 
+    def warm(self, timeout=30):
+        with self.lock:
+            token = uuid.uuid4().hex
+            try:
+                self._start(self._signature())
+                self.process.stdin.write(json.dumps({'token': token, 'warmup': True}) + '\n')
+                self.process.stdin.flush()
+                if self.responses.get(timeout=timeout) != token:
+                    raise RuntimeError('OCR worker failed to warm up')
+            except (OSError, RuntimeError, queue.Empty):
+                self._stop()
+                raise
+
 
 class OCRPool:
-    def __init__(self, idle_workers=2):
+    def __init__(self, idle_workers=4):
         self._available = queue.LifoQueue(maxsize=idle_workers)
 
     def read(self, source, output, timeout, progress=None):
@@ -122,6 +135,16 @@ class OCRPool:
                 self._available.put_nowait(process)
             except queue.Full:
                 process.close()
+
+    def warm(self, count):
+        for _ in range(count):
+            process = OCRProcess()
+            process.warm()
+            try:
+                self._available.put_nowait(process)
+            except queue.Full:
+                process.close()
+                return
 
     def close(self):
         while True:

@@ -28,7 +28,7 @@ def decode_ctc(predictions, characters):
 
 
 class StaticCTCReader:
-    def __init__(self, directory, *, device='cpu', min_width=None, logical_mode='persian', use_onednn=False):
+    def __init__(self, directory, *, device='cpu', min_width=None, logical_mode='persian', use_onednn=False, cpu_threads=1):
         import yaml
         from paddle.inference import Config,create_predictor
         directory=Path(directory)
@@ -44,7 +44,7 @@ class StaticCTCReader:
             config.enable_use_gpu(256,int(device.split(':')[1]))
         else:
             config.disable_gpu()
-            config.set_cpu_math_library_num_threads(2)
+            config.set_cpu_math_library_num_threads(cpu_threads)
         config.disable_glog_info()
         if use_onednn:
             config.enable_mkldnn()
@@ -54,7 +54,7 @@ class StaticCTCReader:
         self.input=self.predictor.get_input_handle(self.predictor.get_input_names()[0])
         self.output=self.predictor.get_output_handle(self.predictor.get_output_names()[0])
 
-    def read_scored(self,image):
+    def _prepare(self,image):
         import cv2
         import numpy as np
         if min(image.size)<=0:
@@ -68,14 +68,23 @@ class StaticCTCReader:
             pixels=pixels[:,:,::-1]
         pixels=cv2.resize(pixels,(resized_width,height)).astype(np.float32).transpose(2,0,1)
         normalized=(pixels/255.0-.5)/.5
-        batch=np.zeros((1,channels,height,width),dtype=np.float32)
-        batch[0,:,:,:resized_width]=normalized
+        batch=np.zeros((channels,height,width),dtype=np.float32)
+        batch[:,:,:resized_width]=normalized
+        return batch
+
+    def _infer(self, batch):
         self.input.copy_from_cpu(batch)
         self.predictor.run()
-        visual,confidence=decode_ctc(self.output.copy_to_cpu(),self.characters)
-        if self.logical_mode=='persian':
-            return logical_persian(visual),confidence
-        if self.logical_mode=='bidi':
+        return self.output.copy_to_cpu()
+
+    def _decode(self,predictions):
+        visual, confidence = decode_ctc(predictions, self.characters)
+        if self.logical_mode == 'persian':
+            return logical_persian(visual), confidence
+        if self.logical_mode == 'bidi':
             from bidi.algorithm import get_display
-            return get_display(visual),confidence
-        return visual,confidence
+            return get_display(visual), confidence
+        return visual, confidence
+
+    def read_scored(self,image):
+        return self._decode(self._infer(self._prepare(image)[None, ...]))

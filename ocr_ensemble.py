@@ -30,7 +30,7 @@ class BinaReader:
         # Use the model's RecResizeImg width (1536), as Paddle's inference
         # preprocessor does. 160 is a supported tensor bound, not its padding
         # width; shortening it causes repeated/missing characters on short names.
-        self.model=StaticCTCReader(BINA_MODEL / 'inference')
+        self.model=StaticCTCReader(BINA_MODEL / 'inference', cpu_threads=4)
 
     def read_scored(self,image):
         text,score=self.model.read_scored(image)

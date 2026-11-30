@@ -92,6 +92,26 @@ def field_regions(image,kind):
             if option[0]<best[0]:best=option
         return best
     _,assignment=assign(0,-1)
+    lower_fields = ('birth_date', 'father_name', 'expiry_date')
+    if kind == 'smart' and assignment[names.index('expiry_date')] is None:
+        # A cropped scan can move all three lower rows up together. Require
+        # three independently localized values beside three right-hand labels.
+        shifted = []
+        for box in lines:
+            left, top, right, bottom = box
+            center = (top + bottom) / 2
+            if not (.54 <= center <= .84 and left >= .42 and right <= .815 and right-left >= .075):
+                continue
+            if any(item['box'][0] >= .815 and abs((item['box'][1]+item['box'][3])/2-center) < .025
+                   for item in boxes):
+                shifted.append(box)
+        if len(shifted) == 3:
+            offsets = [(box[1]+box[3]-REGIONS[kind][name][1]-REGIONS[kind][name][3])/2
+                       for name, box in zip(lower_fields, shifted)]
+            if all(-.10 <= offset <= -.035 for offset in offsets) and max(offsets)-min(offsets) <= .025:
+                assignment = list(assignment)
+                for name, box in zip(lower_fields, shifted):
+                    assignment[names.index(name)] = lines.index(box)
     for name,j in zip(names,assignment):
         base=REGIONS[kind][name]
         # This recovery targets the two date rows. Preserve the already-tested

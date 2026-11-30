@@ -137,6 +137,69 @@ For a local preview, run `RUN_API.bat 8511` and open
 `http://127.0.0.1:8511/docs`. Swagger shows the total request duration after
 you execute a request.
 
+## CPU OCR evaluation
+
+The field cascade starts with the bundled light recognizers. Bina remains
+available for fields with insufficient evidence. When its first two readings
+are identical and high-confidence and an independent recognizer agrees, the
+third Bina view is skipped. The existing acceptance and review checks still run.
+
+### Recognizer comparison
+
+The same 18 original field crops from three real cards were tested on the
+local Windows CPU. Labels were checked visually against the images. Text was
+compared after the existing field normalization and removal of whitespace.
+The figures are measurements for one crop per field and one model at a time.
+RSS increase includes the runtime libraries loaded by each isolated process.
+
+| Recognizer | Weight file (MB) | Median per crop (ms) | Observed RSS increase (MiB) | Exact crops |
+| --- | ---: | ---: | ---: | ---: |
+| Persian CRNN | 18.6 | 30.6 | 130 | 17/18 |
+| PP-OCRv5 Arabic Mobile | 7.9 | 33.1 | 255 | 10/18 |
+| Bina | 62.1 | 566.6 | 243 | 9/18 |
+| Arabic PP-OCRv6 Small | 12.4 | 35.7 | 243 | 8/18 |
+
+The [Persian CRNN](https://huggingface.co/hezarai/crnn-base-fa-v2),
+[PP-OCRv5 Mobile](https://huggingface.co/PaddlePaddle/arabic_PP-OCRv5_mobile_rec),
+bundled Bina license, and
+[Arabic PP-OCRv6 Small model card](https://huggingface.co/medyas/arabic_PP-OCRv6_small_rec)
+declare Apache-2.0. PP-OCRv6 Small ran on the existing Paddle runtime and was
+evaluated at revision `0f1155db29389258f18e9232a770859719d3c6e9`.
+It missed one father's name read by Bina and did not replace any model.
+The [Persian Pixel paper](https://arxiv.org/abs/2607.20385) describes synthetic
+Persian training data, and
+[CardNumber-DeepOCR](https://github.com/ali-sedaghi/CardNumber-DeepOCR) shows a
+card-number training pipeline. Both are training references. Deployment
+accuracy must be measured on held-out, manually labeled cards.
+
+### API comparison with baseline `5f1d066`
+
+An isolated local Uvicorn instance ran each version on the same CPU. The two
+versions returned identical JSON for the three labeled cards and matched all
+18 field labels in both modes. No images or labels are included in the repository.
+
+| Load | Baseline | Candidate |
+| --- | ---: | ---: |
+| One request, card 1 | 7.14 s | 6.21 s |
+| One request, card 2 | 10.75 s | 7.70 s |
+| One request, card 3 | 12.10 s | 9.89 s |
+| Three distinct requests, last response | 19.66 s | 16.70 s |
+| Three distinct requests, successful responses | 3/3 | 3/3 |
+| Three distinct requests, aggregate process RSS | 1919 MiB | 1984 MiB |
+| Three distinct requests, aggregate CPU time | 126.70 s | 109.23 s |
+| Five distinct requests, last response | 41.95 s | 34.89 s |
+| Five distinct requests, successful responses | 5/5 | 5/5 |
+| Five distinct requests, aggregate process RSS | 3013 MiB | 3014 MiB |
+| Five distinct requests, aggregate CPU time | 253.38 s | 233.81 s |
+
+Peak aggregate RSS sums the API and its child processes and can count shared
+pages more than once. CPU and latency figures describe one wave per level on
+this machine. All five responses matched between versions in the five-request
+wave. The ten-request wave was skipped on both versions because available
+system memory fell below the evaluation's starting threshold. These results
+verify sample parity. A production accuracy claim requires a larger labeled
+set. Concurrent response times below 10 seconds were not achieved.
+
 ## Request Tracking
 
 Each request can be associated with a unique tracking identifier.

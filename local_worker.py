@@ -379,6 +379,19 @@ def run(path, readers=None, progress=None):
                     if name != 'national_id' or checksum_valid(value):
                         break
             limit = 2 if key == 'paddle_names' else 3 if key == 'bina_rizeh_ppocrv6' else variant_count
+            if key == 'bina_rizeh_ppocrv6' and bina is not None:
+                # A third view cannot outvote two identical reads from Bina.
+                observe(key, 2)
+                readings = engine_readings[key]
+                scores = engine_scores[key]
+                if len(readings) == 2 and all(score >= .95 for score in scores):
+                    first, second = (_canonical(raw, name) for raw in readings)
+                    corroborated = any(
+                        row.get('value') == first and row.get('stable') and row.get('mean_score', 0) >= .90
+                        for row in evidence.values()
+                    )
+                    if first and first == second and corroborated:
+                        continue
             observe(key, limit)
             if key == 'persian_crnn' and name == 'national_id':
                 texts, scores, numeric_recovery = _numeric_border_recovery(

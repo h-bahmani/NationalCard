@@ -1,14 +1,11 @@
 from __future__ import annotations
 
-from fastapi import FastAPI, UploadFile, File, HTTPException, Query, Form
+from fastapi import FastAPI, UploadFile, File, HTTPException
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 from cardreader_module import CardReader
-from deep_adapter import analyze_deep
 from ocr_ensemble import engine_status
 from images import MAX_BYTES
-from typing import Literal
-import json
 import threading
 import sys
 
@@ -21,20 +18,9 @@ reader = CardReader()
 _processing_lock = threading.Lock()
 
 
-def _analyze(data, *, deep=False, **options):
-    # Queue concurrent OCR requests instead of rejecting them with HTTP 503.
-    _processing_lock.acquire()
-    try:
-        if deep:
-            return analyze_deep(data, **options)
-
-        return reader.analyze(
-            data,
-            allow_review_ocr=True,
-            **options
-        )
-    finally:
-        _processing_lock.release()
+def _analyze(data):
+    with _processing_lock:
+        return reader.analyze(data, allow_review_ocr=True)
 
 
 @app.get('/health')
@@ -68,39 +54,9 @@ async def _read_upload(file: UploadFile) -> bytes:
 
 
 @app.post('/v1/extract')
-async def extract_v1(
-    file: UploadFile = File(...),
-    include_debug: bool = Query(False, description='Include the full internal result beside the stable company payload'),
-    min_confidence: float = Query(0.90, ge=0.5, le=1.0, description='Minimum field confidence; at least two engines must agree'),
-    selection_threshold: float = Query(0.85, ge=0.5, le=1.0, description='Below this card confidence, request region selection'),
-    deep: bool = Query(False, description='Explicit slower recovery scan; fast Web Core remains the default'),
-    card_box: str | None = Form(None, description='Optional JSON [left,top,right,bottom], normalized to [0,1]'),
-    kind: Literal['smart', 'old'] = Form('smart'),
-):
+async def extract_v1(file: UploadFile = File(...)):
     try:
-        box = None
-        if card_box is not None:
-            try:
-                box = json.loads(card_box)
-                if not isinstance(box, list) or len(box) != 4 or any(type(v) not in (int, float) for v in box):
-                    raise ValueError('Invalid card_box')
-                from cardreader_module import _validate_box
-                _validate_box(box)
-            except (ValueError, TypeError):
-                raise HTTPException(422, 'محدوده باید چهار عدد معتبر بین صفر و یک با عرض و ارتفاع مثبت باشد.') from None
-        result = await run_in_threadpool(
-            _analyze,
-            await _read_upload(file),
-            deep=deep,
-            card_box=box,
-            kind=kind,
-            min_confidence=min_confidence,
-            selection_threshold=selection_threshold,
-        )
-        # payload = result.get('company') or {}
-        # if include_debug:
-        #     payload = {**payload, 'debug': result}
-        # return JSONResponse(payload)
+        result = await run_in_threadpool(_analyze, await _read_upload(file))
         company = result.get('company') or {}
         fields = company.get('fields') or {}
         document = company.get('document') or {}

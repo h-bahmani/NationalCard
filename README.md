@@ -134,14 +134,13 @@ Run one Uvicorn process initially to share admission control across requests.
 Total OCR capacity is twice the number of Uvicorn processes. The service uses
 its bundled CPU models and requires no project environment configuration.
 
-When an OCR slot is unavailable for 10 seconds, the API returns HTTP 503
-with a `Retry-After` header. The 10 seconds apply to slot acquisition.
+When all OCR slots are busy, the API immediately returns HTTP 503 with a
+`Retry-After` header.
 
 For a local preview, run `RUN_SWAGGER.bat` and open
 `http://127.0.0.1:8511/docs`. In two browser tabs, submit two images close
 together. In Swagger's response headers, `X-OCR-Active-At-Start: 2` shows
 that another extraction was in progress when that request started.
-`X-OCR-Queue-Wait-Ms` reports the time spent acquiring an OCR slot.
 
 ## Request Tracking
 

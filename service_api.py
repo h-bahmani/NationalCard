@@ -3,7 +3,6 @@ from __future__ import annotations
 import asyncio
 from contextlib import asynccontextmanager
 import sys
-from time import perf_counter
 
 import cv2
 from fastapi import FastAPI, UploadFile, File, HTTPException
@@ -29,7 +28,6 @@ app = FastAPI(
     description='Iranian national ID card detection + OCR with stable company-facing JSON',
 )
 reader = CardReader()
-OCR_QUEUE_WAIT_SECONDS = 10
 
 
 def _analyze(data):
@@ -38,15 +36,12 @@ def _analyze(data):
 
 async def _extract_upload(file):
     slots = app.state.ocr_slots
-    queued_at = perf_counter()
-    try:
-        await asyncio.wait_for(slots.acquire(), timeout=OCR_QUEUE_WAIT_SECONDS)
-    except TimeoutError:
+    if slots.locked():
         raise HTTPException(
             503, 'ظرفیت پردازش کارت تکمیل است. دوباره تلاش کنید.',
             headers={'Retry-After': '3'},
-        ) from None
-    queue_wait_ms = round((perf_counter() - queued_at) * 1000)
+        )
+    await slots.acquire()
     try:
         data = await _read_upload(file)
         app.state.active_extractions += 1
@@ -59,7 +54,6 @@ async def _extract_upload(file):
         slots.release()
     return result, {
         'X-OCR-Active-At-Start': str(active_at_start),
-        'X-OCR-Queue-Wait-Ms': str(queue_wait_ms),
         'X-OCR-Capacity': str(OCR_CONCURRENCY),
     }
 
